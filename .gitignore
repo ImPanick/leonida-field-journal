@@ -1,0 +1,9 @@
+/.development/
+/node_modules/
+/dist/
+/artifacts/
+/test-results/
+/playwright-report/
+/*.zip
+*.log
+.DS_Store
