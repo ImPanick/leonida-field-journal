@@ -27,7 +27,7 @@ The first visit still requires the local server. Browser cache eviction can remo
 
 Download a full backup from **Data & setup** first. Stop the server, replace the source files with the new release, and restart at the same address. Close existing app tabs, then reopen. Shell versions use a service-worker cache version; an updated worker takes over after old tabs close. For development changes using the same shell version, unregister the service worker and remove only its Cache Storage in browser developer tools, then reload. Retain IndexedDB to keep the notebook.
 
-Unknown/future JSON schema versions are rejected without changing the current notebook. This release has only schema version 1 and makes no migration claim for unrelated tools.
+This release migrates its own schema-one notebooks to schema two. The first successful new save preserves the original legacy snapshot. Unknown future schemas are preserved and cannot be overwritten by an older app session. Unrelated tools use the explicit neutral overlay format, not speculative format conversion.
 
 ## Remove
 
@@ -41,3 +41,5 @@ Stop the server and delete the extracted source folder. User data remains in the
 - **Save failed:** the previous committed snapshot is unchanged. Download a backup, inspect available browser storage and retry after resolving the cause. Very large local images can exhaust storage.
 - **Temporary session:** the browser denied IndexedDB. Work can be exported, but closing the page loses this session. Change browser permissions or import into a normal profile with local storage enabled.
 - **Image absent:** the packet intentionally omitted local image bytes. Coordinates and revision remain. Merge a full backup containing that same revision to restore its image. Adding an image creates a new revision, not a replacement for existing pins.
+
+Downgrading an upgraded browser origin to v0.1 is unsupported. Keep the version-two app for that origin; use the retained legacy recovery copy and a separate browser profile/origin if you need to inspect the older release. The tested upgrade path is v0.1 → v0.2, not an arbitrary downgrade or future-version migration.

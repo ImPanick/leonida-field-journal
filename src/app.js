@@ -18,8 +18,12 @@ import {
   compareSessions,
   deletePin,
   syntheticNotebook,
+  DEFAULT_LAYER,
+  isReadOnlyPin,
+  trackVisible,
 } from "./model.js";
 import { openNotebookStore } from "./storage.js";
+import { createStudyUI } from "./study-ui.js";
 
 const $ = (selector) => document.querySelector(selector);
 const esc = (v = "") =>
@@ -51,6 +55,7 @@ let store,
   toastTimer,
   pendingImport = null;
 let saveQueue = Promise.resolve();
+let dialogBaseline = "";
 let ui = {
   view: "journal",
   sceneId: "",
@@ -92,6 +97,12 @@ function commit(change, message = "Saved in this browser.") {
       let next = structuredClone(notebook);
       next = change(next) || next;
       notebook = await store.save(next);
+      if (store.warning?.startsWith("Version-one")) {
+        warning(
+          "Version-two notebook saved. The unmodified version-one snapshot is retained in recovery history.",
+        );
+        store.warning = "";
+      }
       render();
       if (message)
         toast(
@@ -113,12 +124,12 @@ function commit(change, message = "Saved in this browser.") {
   return operation;
 }
 function safeScenes() {
-  return notebook.scenes.filter((s) =>
-    sceneVisible(s, notebook, notebook.settings.spoilers),
-  );
+  return filteredScenes(notebook);
 }
 function safePins() {
-  return notebook.pins.filter((p) => pinVisible(p, notebook.settings.spoilers));
+  return notebook.pins.filter((p) =>
+    pinVisible(p, notebook.settings.spoilers, notebook),
+  );
 }
 function safeSessions() {
   const ids = new Set(safeScenes().map((s) => s.id));
@@ -133,6 +144,8 @@ function empty(title, copy, action, glyph = "↗") {
   return `<div class="empty"><div class="big-glyph" aria-hidden="true">${glyph}</div><h2>${title}</h2><p>${copy}</p>${action}</div>`;
 }
 function render(focusMain = false) {
+  const layerPanel = document.querySelector(".layer-panel");
+  if (layerPanel) ui.layerPanelOpen = layerPanel.open;
   const active = document.activeElement,
     focusId = active?.id,
     start = active?.selectionStart,
@@ -151,6 +164,9 @@ function render(focusMain = false) {
     routes: routesView,
     compare: compareView,
     data: dataView,
+    overview: study.overviewView,
+    templates: study.templatesView,
+    observations: study.observationsView,
   }[ui.view]();
   if (focusMain) $("#main").focus({ preventScroll: true });
   else if (focusId) {
@@ -180,8 +196,9 @@ function journalFilters(count) {
 }
 function journalView() {
   const scenes = filteredScenes(notebook, ui.filters);
-  if (!scenes.some((s) => s.id === ui.sceneId))
-    ui.sceneId = scenes[0]?.id || "";
+  const pageScenes = study.paginate(scenes, "scenePage");
+  if (!pageScenes.some((s) => s.id === ui.sceneId))
+    ui.sceneId = pageScenes[0]?.id || "";
   const selected = scenes.find((s) => s.id === ui.sceneId);
   return (
     pageHead(
@@ -192,7 +209,8 @@ function journalView() {
     ) +
     journalFilters(scenes.length) +
     (selected
-      ? `<div class="journal-grid"><div class="scene-list" aria-label="Scenes">${scenes
+      ? `<div class="journal-grid"><div class="scene-list" aria-label="Scenes">${study
+          .paginate(scenes, "scenePage")
           .map((s, i) => {
             const runs = matchingSessions(notebook, s, ui.filters),
               count = runs.reduce((a, r) => a + r.trials.length, 0);
@@ -200,7 +218,7 @@ function journalView() {
           })
           .join(
             "",
-          )}</div><section class="card" aria-label="Selected scene">${sceneDetail(selected)}</section></div>`
+          )}${study.pagination("scenePage", ui.scenePage, scenes.length)}</div><section class="card" aria-label="Selected scene">${sceneDetail(selected)}</section></div>`
       : empty(
           notebook.scenes.length
             ? "No scenes in this view"
@@ -221,19 +239,29 @@ function contextGrid(s, notes = true) {
 function sceneDetail(scene) {
   const pin = notebook.pins.find((p) => p.id === scene.pinId),
     runs = matchingSessions(notebook, scene, ui.filters);
-  return `<div class="detail-head"><div><div class="eyebrow">SCENE PROTOCOL</div><h2>${esc(scene.title)}</h2><div class="tags">${tag(scene.build)}${tag(scene.platform)}${pin ? tag(`◎ ${pin.title}`) : ""}${scene.spoiler ? tag("Spoiler") : ""}</div></div><div class="actions"><button class="quiet small" data-action="edit-scene" data-id="${scene.id}">Edit</button><button class="quiet small danger" data-action="delete-scene" data-id="${scene.id}">Delete</button></div></div>${contextGrid(scene)}<div class="section-label"><span>RUNS & REPEATS</span><button class="primary small" data-action="new-session" data-id="${scene.id}">＋ Start a run</button></div><p class="tiny muted">Each run freezes this protocol and its context. Later scene edits leave previous runs intact.</p>${runs.length ? runs.map(runCard).join("") : '<div class="empty-note">No runs in this view. Start a baseline run, record trials, then start a candidate run with your changed setup.</div>'}`;
+  return `<div class="detail-head"><div><div class="eyebrow">SCENE PROTOCOL</div><h2>${esc(scene.title)}</h2><div class="tags">${tag(scene.build)}${tag(scene.platform)}${pin ? tag(`◎ ${pin.title}`) : ""}${scene.spoiler ? tag("Spoiler") : ""}</div></div><div class="actions"><button class="quiet small" data-action="study-template-from-scene" data-id="${scene.id}">Save template</button><button class="quiet small" data-action="edit-scene" data-id="${scene.id}">Edit</button><button class="quiet small danger" data-action="delete-scene" data-id="${scene.id}">Delete</button></div></div>${contextGrid(scene)}<div class="section-label"><span>RUNS & REPEATS</span><button class="primary small" data-action="new-session" data-id="${scene.id}">＋ Start a run</button></div><p class="tiny muted">Each run freezes this protocol and its context. Later scene edits leave previous runs intact.</p>${runs.length ? runs.slice(0, 20).map(runCard).join("") + (runs.length > 20 ? '<p class="tiny muted">First 20 runs shown. Use filters or Observations for the complete evidence.</p>' : "") : '<div class="empty-note">No runs in this view. Start a baseline run, record trials, then start a candidate run with your changed setup.</div>'}`;
 }
 function runCard(run) {
   const c = summarize(run);
-  return `<article class="run"><div class="run-head"><div>${tag(run.role, run.role)}<h3>${esc(run.label)}</h3></div><button class="outline small" data-action="new-trial" data-id="${run.id}">＋ Record trial</button></div><div class="run-meta">${esc(run.platform)} · ${esc(run.build)} · ${esc(fmtDate(run.createdAt))}</div><div class="metrics"><span class="metric"><strong>${c.total}</strong>trials</span><span class="metric"><strong>${c.pass}</strong>pass</span><span class="metric"><strong>${c.fail}</strong>fail</span><span class="metric"><strong>${c.inconclusive}</strong>inconclusive</span>${c.meanDuration !== null ? `<span class="metric"><strong>${fixed(c.meanDuration)}s</strong>mean · ${c.measured} measured</span>` : ""}</div><details><summary class="tiny">Frozen context & observations</summary><p class="tiny muted" style="margin-top:12px">${esc(run.protocolTitle)} · ${esc(run.location || "No location")}</p>${contextGrid(run)}${run.trials.length ? `<ol class="trial-list">${run.trials.map((t, i) => `<li><div class="trial-top">${tag(t.outcome, t.outcome)}<span>#${i + 1} · ${esc(fmtDate(t.createdAt))}${t.duration !== null ? ` · ${fixed(t.duration)}s` : ""}</span><button class="quiet small danger" data-action="delete-trial" data-id="${t.id}" data-run="${run.id}" aria-label="Delete trial ${i + 1} from ${attr(run.label)}">×</button></div><p>${esc(t.observations)}</p></li>`).join("")}</ol>` : '<p class="tiny muted">No trials yet.</p>'}</details></article>`;
+  return `<article class="run"><div class="run-head"><div>${tag(run.role, run.role)}<h3>${esc(run.label)}</h3></div><button class="outline small" data-action="new-trial" data-id="${run.id}">＋ Record trial</button></div><div class="run-meta">${esc(run.platform)} · ${esc(run.build)} · ${esc(fmtDate(run.createdAt))}</div><div class="metrics"><span class="metric"><strong>${c.total}</strong>trials</span><span class="metric"><strong>${c.pass}</strong>pass</span><span class="metric"><strong>${c.fail}</strong>fail</span><span class="metric"><strong>${c.inconclusive}</strong>inconclusive</span>${c.meanDuration !== null ? `<span class="metric"><strong>${fixed(c.meanDuration)}s</strong>mean · ${c.measured} measured</span>` : ""}</div>${study.runProgress(run)}<details><summary class="tiny">Frozen context & observations</summary><p class="tiny muted" style="margin-top:12px">${esc(run.protocolTitle)} · ${esc(run.location || "No location")}</p>${contextGrid(run)}${
+    run.trials.length
+      ? `<ol class="trial-list">${run.trials
+          .slice(0, 200)
+          .map(
+            (t, i) =>
+              `<li><div class="trial-top">${tag(t.outcome, t.outcome)}<span>#${i + 1} · ${esc(fmtDate(t.createdAt))}${t.duration !== null ? ` · ${fixed(t.duration)}s` : ""}</span><button class="quiet small danger" data-action="delete-trial" data-id="${t.id}" data-run="${run.id}" aria-label="Delete trial ${i + 1} from ${attr(run.label)}">×</button></div><p>${esc(t.observations)}</p>${study.trialDetails(t, run)}</li>`,
+          )
+          .join("")}</ol>`
+      : '<p class="tiny muted">No trials yet.</p>'
+  }</details></article>`;
 }
 function schematic() {
   // Original abstract field grid, not a representation of any game geography.
   return `<svg class="base-map" viewBox="0 0 1000 1000" aria-hidden="true"><defs><pattern id="grid" width="100" height="100" patternUnits="userSpaceOnUse"><path d="M100 0H0V100" fill="none" stroke="#859c82" stroke-width="1"/></pattern><pattern id="smallgrid" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#9ba98e" opacity=".3"/></pattern></defs><rect width="1000" height="1000" fill="#e8ecdd"/><rect width="1000" height="1000" fill="url(#smallgrid)"/><path d="M-50 700C180 580 210 720 390 580S590 440 780 440s250-160 300-240" fill="none" stroke="#d1dfd5" stroke-width="110"/><path d="M-50 700C180 580 210 720 390 580S590 440 780 440s250-160 300-240" fill="none" stroke="#b5ccbe" stroke-width="2"/><path d="M80 180C280 120 370 180 400 320s110 120 170 35 190-170 320-120M120 850c100-90 240-100 350-20s300 50 380-30" fill="none" stroke="#a5b592" stroke-width="2" opacity=".5"/><path d="M40 165C270 60 460 125 480 280s140 100 170 0 140-100 300-30M70 900c130-80 270-85 360 0s360 35 470-75" fill="none" stroke="#a5b592" stroke-width="1" opacity=".4"/><rect width="1000" height="1000" fill="url(#grid)"/><g fill="#6b8065" font-family="monospace" font-size="15" opacity=".7"><text x="24" y="40">0,0</text><text x="886" y="40">1000,0</text><text x="24" y="969">0,1000</text><text x="855" y="969">1000,1000</text><text x="490" y="514">+</text><text x="475" y="60">N ↑</text></g></svg>`;
 }
-function mapView(pins, route = null) {
+function mapView(pins, route = null, track = null) {
   const map = notebook.maps.find(
-    (m) => m.id === (route?.mapId || notebook.activeMapId),
+    (m) => m.id === (track?.mapId || route?.mapId || notebook.activeMapId),
   );
   const lines = route
     ? route.steps
@@ -241,11 +269,20 @@ function mapView(pins, route = null) {
         .map((p) => `${p.x},${p.y}`)
         .join(" ")
     : "";
-  return `<div class="card map-card"><div class="map-toolbar"><span>${esc(map.name)}</span>${route ? tag("Manual route") : `<select id="active-map" aria-label="Map revision">${options(notebook.maps, notebook.activeMapId)}</select>`}</div><div class="map-scroll"><div class="map-stage" id="map-stage" data-map="${map.id}" style="aspect-ratio:${map.width}/${map.height}" aria-label="${attr(map.name)}. Use Add place for keyboard coordinate entry.">${map.kind === "schematic" ? schematic() : map.image ? `<img class="map-image" src="${attr(map.image)}" alt="User-selected local map: ${attr(map.name)}">` : `${schematic()}<div class="map-missing">Local image not included in this packet.<br>Pin coordinates and map revision are preserved.<br>Restore from a backup containing the image.</div>`}${route ? `<svg class="route-lines" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"><polyline points="${lines}" fill="none" stroke="#ad5b3b" stroke-width="4" stroke-dasharray="10 7" vector-effect="non-scaling-stroke"/></svg>` : ""}${pins.map((p, i) => `<button class="map-pin ${p.discovered ? "discovered" : ""}" style="left:${p.x / 10}%;top:${p.y / 10}%" data-action="edit-pin" data-id="${p.id}" aria-label="Edit place: ${attr(p.title)}${p.discovered ? ", discovered" : ""}"><span>${route ? route.steps.findIndex((s) => s.pinId === p.id) + 1 : i + 1}</span></button>`).join("")}<span class="map-legend">${map.kind === "schematic" ? "SCHEMATIC / NOT GAME GEOGRAPHY" : "USER IMAGE / NORMALIZED COORDINATES"}</span></div></div><div class="map-caption"><span>${esc(map.revision)}</span><span>${route ? "Straight segments · no road routing" : "Click the grid or use Add place"}</span></div></div>`;
+  return `<div class="card map-card"><div class="map-toolbar"><span>${esc(map.name)}</span>${track ? tag("Manual track") : route ? tag("Manual route") : `<select id="active-map" aria-label="Map revision">${options(notebook.maps, notebook.activeMapId)}</select>`}</div>${study.fogControls(map.id)}<div class="map-scroll"><div class="map-stage" id="map-stage" data-map="${map.id}" ${track ? `data-track="${track.id}"` : ""} style="aspect-ratio:${map.width}/${map.height}" aria-label="${attr(map.name)}. Use Add place for keyboard coordinate entry.">${map.kind === "schematic" ? schematic() : map.image ? `<img class="map-image" src="${attr(map.image)}" alt="User-selected local map: ${attr(map.name)}">` : `${schematic()}<div class="map-missing">Local image not included in this packet.<br>Pin coordinates and map revision are preserved.<br>Restore from a backup containing the image.</div>`}${study.fogMarkup(map.id)}${track ? `<svg class="route-lines" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"><polyline points="${track.points.map((p) => `${p.x},${p.y}`).join(" ")}" fill="none" stroke="${notebook.layers.find((l) => l.id === track.layerId).color}" stroke-width="4" vector-effect="non-scaling-stroke"/></svg>` : ""}${route ? `<svg class="route-lines" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"><polyline points="${lines}" fill="none" stroke="#ad5b3b" stroke-width="4" stroke-dasharray="10 7" vector-effect="non-scaling-stroke"/></svg>` : ""}${pins
+    .slice(0, 400)
+    .map(
+      (p, i) =>
+        `<button class="map-pin ${p.discovered ? "discovered" : ""}" style="left:${p.x / 10}%;top:${p.y / 10}%;background:${notebook.layers.find((l) => l.id === p.layerId)?.color ?? "#a34b2d"};z-index:${1010 + (notebook.layers.find((l) => l.id === p.layerId)?.priority ?? 0)}" data-action="edit-pin" data-id="${p.id}" tabindex="-1" aria-label="${isReadOnlyPin(p, notebook) ? "View overlay place" : "Edit place"}: ${attr(p.title)}${p.discovered ? ", discovered" : ""}"><span>${route ? route.steps.findIndex((s) => s.pinId === p.id) + 1 : i + 1}</span></button>`,
+    )
+    .join(
+      "",
+    )}<span class="map-legend">${map.kind === "schematic" ? "SCHEMATIC / NOT GAME GEOGRAPHY" : "USER IMAGE / NORMALIZED COORDINATES"}</span></div></div><div class="map-caption"><span>${esc(map.revision)}</span><span>${route || track ? "Straight segments · no road routing" : pins.length > 400 ? "First 400 markers shown; filter to narrow" : "Click the grid or use Add place"}</span></div></div>`;
 }
 function placesView() {
   const pins = filteredPins(notebook, ui.filters),
-    found = pins.filter((p) => p.discovered).length;
+    owned = pins.filter((p) => !isReadOnlyPin(p, notebook)),
+    found = owned.filter((p) => p.discovered).length;
   return (
     pageHead(
       "REMEMBER / DISCOVER / RETURN",
@@ -253,13 +290,19 @@ function placesView() {
       "Your own places, on an original field grid or a local map image. No bundled locations or spoilers.",
       '<button class="primary" data-action="new-pin">＋ Add place</button>',
     ) +
-    `<div class="filterbar"><label>Search places<input type="search" id="pin-query" data-filter="pinQuery" placeholder="Place or note…" value="${attr(ui.filters.pinQuery)}"></label><label>Category<select id="category-filter" data-filter="category">${options(CATEGORIES, ui.filters.category, "All categories")}</select></label><label>Progress<select id="discovery-filter" data-filter="discovery"><option value="">All places</option><option value="found" ${ui.filters.discovery === "found" ? "selected" : ""}>Discovered</option><option value="unfound" ${ui.filters.discovery === "unfound" ? "selected" : ""}>To discover</option></select></label><span class="count">${found} / ${pins.length} discovered in view</span></div><div class="places-grid">${mapView(pins)}<section aria-label="Places in view"><div class="section-label" style="margin-top:0"><span>PLACES IN VIEW</span>${tag(`${pins.length} places`)}</div>${pins.length ? `<div class="pin-list">${pins.map(pinCard).join("")}</div>` : '<div class="empty-note">No places in this view. Add a place using coordinates or click the grid. Each map revision keeps its own pins.</div>'}<p class="tiny muted" style="margin-top:16px">Coordinates run from 0 to 1000 on each axis. They are notebook positions, not game coordinates or distances.</p></section></div>`
+    study.layersPanel() +
+    `<div class="filterbar"><label>Search places<input type="search" id="pin-query" data-filter="pinQuery" placeholder="Place or note…" value="${attr(ui.filters.pinQuery)}"></label><label>Category<select id="category-filter" data-filter="category">${options([...new Set(safePins().map((p) => p.category))].sort(), ui.filters.category, "All categories")}</select></label><label>Layer<select id="layer-filter" data-filter="layerId">${options(
+      notebook.layers.filter((l) => notebook.settings.spoilers || !l.spoiler),
+      ui.filters.layerId,
+      "All visible layers",
+    )}</select></label><label>Progress<select id="discovery-filter" data-filter="discovery"><option value="">All places</option><option value="found" ${ui.filters.discovery === "found" ? "selected" : ""}>Discovered</option><option value="unfound" ${ui.filters.discovery === "unfound" ? "selected" : ""}>To discover</option></select></label><span class="count">${found} / ${owned.length} owned places discovered · ${pins.length - owned.length} external references</span></div><div class="places-grid">${mapView(pins)}<section aria-label="Places in view"><div class="section-label" style="margin-top:0"><span>PLACES IN VIEW</span>${tag(`${pins.length} places`)}</div>${pins.length ? `<div class="pin-list">${study.paginate(pins, "pinPage").map(pinCard).join("")}${study.pagination("pinPage", ui.pinPage, pins.length)}</div>` : '<div class="empty-note">No places in this view. Add a place using coordinates or click the grid. Each map revision keeps its own pins.</div>'}<p class="tiny muted" style="margin-top:16px">Coordinates run from 0 to 1000 on each axis. They are notebook positions, not game coordinates or distances.</p></section></div>`
   );
 }
 function pinCard(p) {
-  return `<article class="pin-card"><div class="pin-meta">${esc(p.category)} · ${fixed(p.x)}, ${fixed(p.y)}</div><h3>${esc(p.title)}</h3>${p.spoiler ? tag("Spoiler") : ""}${p.notes ? `<p class="notes">${esc(p.notes)}</p>` : ""}<label class="pin-progress"><input type="checkbox" data-discover="${p.id}" ${p.discovered ? "checked" : ""}> Discovered</label>${p.discoveryLog.length ? `<details class="tiny muted"><summary>Discovery log · ${p.discoveryLog.length} entries</summary><ol>${p.discoveryLog.map((e) => `<li>${e.discovered ? "Marked discovered" : "Reset progress"} · ${esc(fmtDate(e.at))}</li>`).join("")}</ol></details>` : ""}<div class="pin-actions"><button class="small quiet" data-action="edit-pin" data-id="${p.id}">Edit place</button><button class="small quiet" data-action="scene-at-pin" data-id="${p.id}">New scene here</button></div></article>`;
+  return `<article class="pin-card"><div class="pin-meta">${esc(p.category)} · ${fixed(p.x)}, ${fixed(p.y)}</div><h3>${esc(p.title)}</h3>${p.spoiler ? tag("Spoiler") : ""}${p.notes ? `<p class="notes">${esc(p.notes)}</p>` : ""}<label class="pin-progress"><input type="checkbox" data-discover="${p.id}" ${p.discovered ? "checked" : ""} ${isReadOnlyPin(p, notebook) ? "disabled" : ""}> ${isReadOnlyPin(p, notebook) ? "Read-only source" : "Discovered"}</label>${p.discoveryLog.length ? `<details class="tiny muted"><summary>Discovery log · ${p.discoveryLog.length} entries</summary><ol>${p.discoveryLog.map((e) => `<li>${e.discovered ? "Marked discovered" : "Reset progress"} · ${esc(fmtDate(e.at))}</li>`).join("")}</ol></details>` : ""}<div class="pin-actions"><button class="small quiet" data-action="edit-pin" data-id="${p.id}">${isReadOnlyPin(p, notebook) ? "View source" : "Edit place"}</button><button class="small quiet" data-action="scene-at-pin" data-id="${p.id}">New scene here</button></div></article>`;
 }
 function routesView() {
+  if (ui.routeMode === "tracks") return study.tracksView();
   const routes = notebook.routes.filter((r) => visibleRoute(r, notebook));
   if (!routes.some((r) => r.id === ui.routeId))
     ui.routeId = routes[0]?.id || "";
@@ -271,11 +314,12 @@ function routesView() {
       "Arrange your own waypoints into a discovery walk or a repeatable test circuit.",
       '<button class="primary" data-action="new-route">＋ New route</button>',
     ) +
+    study.routesTabs() +
     (route
       ? `<div class="route-grid"><div class="route-tabs" aria-label="Saved routes">${routes.map((r) => `<button aria-pressed="${r.id === route.id}" data-action="select-route" data-id="${r.id}"><strong>${esc(r.title)}</strong><small>${r.steps.length} waypoints · ${esc(notebook.maps.find((m) => m.id === r.mapId).name)}</small></button>`).join("")}</div><div><section class="card"><div class="detail-head"><div><div class="eyebrow">MANUAL TEST CIRCUIT</div><h2>${esc(route.title)}</h2></div><div><button class="small quiet" data-action="edit-route" data-id="${route.id}">Edit</button><button class="small quiet danger" data-action="delete-route" data-id="${route.id}">Delete</button></div></div>${route.notes ? `<p class="prewrap tiny">${esc(route.notes)}</p>` : ""}<p class="tiny muted">Waypoints use one map revision. Segments are straight lines; no travel times, road directions or native navigation are calculated.</p><ol class="waypoints">${route.steps
           .map((step, i) => {
             const p = notebook.pins.find((p) => p.id === step.pinId);
-            return `<li><div><strong>${esc(p.title)}</strong><div class="tiny muted">${p.discovered ? "Discovered" : "To discover"} · ${fixed(p.x)}, ${fixed(p.y)}</div><label class="tiny">Waypoint note<textarea id="step-${step.id}" data-step-note="${step.id}" data-route="${route.id}" maxlength="1000" aria-label="Waypoint ${i + 1} note">${esc(step.note)}</textarea></label></div><div class="waypoint-actions"><button class="small icon" data-action="move-step" data-route="${route.id}" data-index="${i}" data-direction="-1" ${i === 0 ? "disabled" : ""} aria-label="Move waypoint ${i + 1} up">↑</button><button class="small icon" data-action="move-step" data-route="${route.id}" data-index="${i}" data-direction="1" ${i === route.steps.length - 1 ? "disabled" : ""} aria-label="Move waypoint ${i + 1} down">↓</button><button class="small quiet danger" data-action="remove-step" data-route="${route.id}" data-id="${step.id}" aria-label="Remove waypoint ${i + 1}">×</button></div></li>`;
+            return `<li><div><strong>${esc(p.title)}</strong><div class="tiny muted">${p.discovered ? "Discovered" : "To discover"} · ${fixed(p.x)}, ${fixed(p.y)}</div><label class="pin-progress"><input type="checkbox" data-route-visit="${step.id}" data-route="${route.id}" ${step.visitedAt ? "checked" : ""}> Visited on this route</label><label class="tiny">Waypoint note<textarea id="step-${step.id}" data-step-note="${step.id}" data-route="${route.id}" maxlength="1000" aria-label="Waypoint ${i + 1} note">${esc(ui.pendingStepNotes?.[step.id] ?? step.note)}</textarea></label>${ui.pendingStepNotes?.[step.id] !== undefined && ui.pendingStepNotes[step.id] !== step.note ? '<p class="tiny danger">Unsaved note retained here. Copy it before reloading, or retry after resolving the save error.</p>' : ""}</div><div class="waypoint-actions"><button class="small icon" data-action="move-step" data-route="${route.id}" data-index="${i}" data-direction="-1" ${i === 0 ? "disabled" : ""} aria-label="Move waypoint ${i + 1} up">↑</button><button class="small icon" data-action="move-step" data-route="${route.id}" data-index="${i}" data-direction="1" ${i === route.steps.length - 1 ? "disabled" : ""} aria-label="Move waypoint ${i + 1} down">↓</button><button class="small quiet danger" data-action="remove-step" data-route="${route.id}" data-id="${step.id}" aria-label="Remove waypoint ${i + 1}">×</button></div></li>`;
           })
           .join(
             "",
@@ -355,18 +399,24 @@ function compareView() {
     conditions: "Conditions",
     trigger: "Trigger",
     expected: "Expected result",
+    checklist: "Preflight checklist",
+    targetRepeats: "Repeat target",
   };
+  const contextValue = (run, key) =>
+    key === "checklist"
+      ? run.checklist.map((c) => c.label).join("\n") || "No checklist"
+      : run[key] || "Not specified";
   html += `<section class="card" style="margin-top:22px"><h2>Context ledger</h2><div class="overflow-table"><table class="compare-table"><thead><tr><th scope="col">Field</th><th scope="col">Before</th><th scope="col">After</th></tr></thead><tbody>${Object.entries(
     labels,
   )
     .map(
       ([key, label]) =>
-        `<tr class="${comparison.differences.includes(key) ? "changed" : ""}"><th scope="row">${label}${comparison.differences.includes(key) ? " · changed" : ""}</th><td>${esc(before[key] || "Not specified")}</td><td>${esc(after[key] || "Not specified")}</td></tr>`,
+        `<tr class="${comparison.differences.includes(key) ? "changed" : ""}"><th scope="row">${label}${comparison.differences.includes(key) ? " · changed" : ""}</th><td>${esc(contextValue(before, key))}</td><td>${esc(contextValue(after, key))}</td></tr>`,
     )
     .join(
       "",
     )}</tbody></table></div></section><section class="card"><h2>Trial observations</h2><div class="comparison">${[before, after].map((run) => `<div><h3>${esc(run.label)}</h3>${run.trials.length ? `<ol class="trial-list">${run.trials.map((t) => `<li><div class="trial-top">${tag(t.outcome, t.outcome)}<span>${t.duration !== null ? `${fixed(t.duration)}s · ` : ""}${esc(fmtDate(t.createdAt))}</span></div><p>${esc(t.observations)}</p></li>`).join("")}</ol>` : '<p class="tiny muted">No trials recorded.</p>'}</div>`).join("")}</div></section>`;
-  return html;
+  return html + study.comparisonExtras(before, after);
 }
 function dataView() {
   const maps = notebook.maps,
@@ -377,7 +427,7 @@ function dataView() {
       "Data & setup",
       "Keep a separate backup. Browser storage belongs to this browser profile and this exact address.",
     ) +
-    `<div class="data-grid"><section class="card"><div class="eyebrow">PORTABLE NOTEBOOK</div><h2>Back up & restore</h2><p>A full backup includes every scene, run, place, route and spoiler. A view export includes only the records visible in that view and required place references.</p><div class="stack"><label><input type="checkbox" id="include-images" checked> Include local map images in full backup</label><button class="primary" data-action="export-full">Download full backup</button><button data-action="import">Import JSON…</button><button class="quiet" data-action="restore-backup">Restore previous local snapshot</button></div><p class="small-print" style="margin-top:15px">Import is validated before saving. Merge accepts new IDs and skips identical records; conflicting versions are refused. Replace is explicit. View exports omit local images.</p></section><section class="card"><div class="eyebrow">BROWSER STORAGE</div><h2>${store.durable ? "Saved on this device" : "Temporary session"}</h2><div class="storage-status"><p>${store.durable ? "IndexedDB stores complete snapshots in a single transaction. Another tab cannot silently overwrite this tab’s changes." : "Storage is unavailable. Keep this page open and download a full backup before closing."}</p><p id="storage-estimate" class="tiny">Storage estimate available on request.</p><button class="small" data-action="storage-info">Check storage & request persistence</button></div><p>Use the same browser profile and localhost port to return to this notebook. Private browsing, clearing site data or storage eviction can remove it.</p><p class="small-print">The previous valid snapshot is retained locally. It is not an external backup and may be lost with this browser’s data.</p></section><section class="card"><div class="eyebrow">MAP REVISIONS</div><h2>A grid of your own</h2><label>Active map revision<select id="data-active-map">${options(maps, notebook.activeMapId)}</select></label><p><strong>${esc(map.name)}</strong><br>${esc(map.revision)}<br>${map.kind === "schematic" ? "Original abstract schematic" : map.image ? "Local image stored in this browser" : "Image absent; restore a backup with its image"}</p><button data-action="choose-map">＋ Add local map image</button><p class="small-print" style="margin-top:16px">PNG, JPEG or WebP; 2 MB maximum. A new image creates a new revision. Existing pins stay on their original map; no automatic reprojection. Coordinates are normalized independently on each axis (0–1000).</p><p class="small-print">User images are never uploaded by the app. Include only images you have permission to use and share.</p></section><section class="card"><div class="eyebrow">LEARN THE WORKFLOW</div><h2>Start with an example</h2><p>Add an invented scene, two runs, two places and a route. Examples are clearly labeled synthetic and contain no actual game facts.</p><button data-action="load-example">Add synthetic examples</button><p style="margin-top:22px">This companion is independent of the game and any mod framework. All build names, ownership, discoveries and results are entered by you.</p><p class="small-print">No game process, save file, network service, live player position or native interface is accessed. Spoilers stay hidden until you enable them.</p></section><section class="card wide"><div class="help-title"><div><div class="eyebrow">HELP & COMPATIBILITY</div><h2>Small habits, better evidence.</h2></div></div><ul><li>Use one scene for a reproducible procedure. Capture exact build and platform; record your mod configuration, weather/time and reset steps.</li><li>Start a baseline run before a candidate run. Each run freezes the scene context; edits to a scene do not rewrite old runs.</li><li>Record failures and inconclusive attempts as well as passes. Durations are manually entered seconds, not automatic measurements.</li><li>Map positions and routes are manual. A scene linked to a hidden spoiler place is hidden too; a route containing a hidden spoiler waypoint is hidden in full.</li><li>Exports contain private notes. A full backup deliberately contains hidden spoilers; a filtered view packet follows the view’s spoiler setting.</li><li>Keyboard: use Tab to reach actions, Enter/Space to activate them, and Escape to close a dialog. Coordinate fields and route reorder buttons work without a pointer.</li></ul><p class="small-print">Community data candidate: <a href="https://github.com/fbritoferreira/gta6" target="_blank" rel="noreferrer">Open GTA 6 Map</a> advertises CC BY 4.0. Exact-file provenance has not been verified; no data, images or code from that project are bundled or fetched. The default field grid is original abstract artwork.</p></section><section class="card wide"><h2>Reset this notebook</h2><p>Download a full backup first. This removes all current records and local images; the immediately previous local snapshot remains recoverable.</p><button class="danger" data-action="reset">Reset notebook…</button></section></div>`
+    `<div class="data-grid"><section class="card"><div class="eyebrow">PORTABLE NOTEBOOK</div><h2>Back up & restore</h2><p>A full backup includes every scene, run, place, route and spoiler. A view export includes only the records visible in that view and required place references.</p><div class="stack"><label><input type="checkbox" id="include-images" checked> Include local map images in full backup</label><button class="primary" data-action="export-full">Download full backup</button><button data-action="import">Import JSON…</button><button class="quiet" data-action="restore-backup">Restore previous local snapshot</button></div><p class="small-print" style="margin-top:15px">Import is validated before saving. Merge accepts new IDs and skips identical records; conflicting versions are refused. Replace is explicit. View exports omit local images.</p></section><section class="card"><div class="eyebrow">BROWSER STORAGE</div><h2>${store.durable ? "Saved on this device" : "Temporary session"}</h2><div class="storage-status"><p>${store.durable ? "IndexedDB stores complete snapshots in a single transaction. Another tab cannot silently overwrite this tab’s changes." : "Storage is unavailable. Keep this page open and download a full backup before closing."}</p><p id="storage-estimate" class="tiny">Storage estimate available on request.</p><button class="small" data-action="storage-info">Check storage & request persistence</button></div><p>Use the same browser profile and localhost port to return to this notebook. Private browsing, clearing site data or storage eviction can remove it.</p><p class="small-print">The previous valid snapshot is retained locally. It is not an external backup and may be lost with this browser’s data.</p></section>${study.recoveryPanel()}<section class="card"><div class="eyebrow">MAP REVISIONS</div><h2>A grid of your own</h2><label>Active map revision<select id="data-active-map">${options(maps, notebook.activeMapId)}</select></label><p><strong>${esc(map.name)}</strong><br>${esc(map.revision)}<br>${map.kind === "schematic" ? "Original abstract schematic" : map.image ? "Local image stored in this browser" : "Image absent; restore a backup with its image"}</p><button data-action="choose-map">＋ Add local map image</button><p class="small-print" style="margin-top:16px">PNG, JPEG or WebP; 2 MB maximum. A new image creates a new revision. Existing pins stay on their original map; no automatic reprojection. Coordinates are normalized independently on each axis (0–1000).</p><p class="small-print">User images are never uploaded by the app. Include only images you have permission to use and share.</p></section><section class="card"><div class="eyebrow">LEARN THE WORKFLOW</div><h2>Start with an example</h2><p>Add an invented scene, two runs, two places and a route. Examples are clearly labeled synthetic and contain no actual game facts.</p><button data-action="load-example">Add synthetic examples</button><p style="margin-top:22px">This companion is independent of the game and any mod framework. All build names, ownership, discoveries and results are entered by you.</p><p class="small-print">No game process, save file, network service, live player position or native interface is accessed. Spoilers stay hidden until you enable them.</p></section><section class="card wide"><div class="help-title"><div><div class="eyebrow">HELP & COMPATIBILITY</div><h2>Small habits, better evidence.</h2></div></div><ul><li>Use one scene for a reproducible procedure. Capture exact build and platform; record your mod configuration, weather/time and reset steps.</li><li>Start a baseline run before a candidate run. Each run freezes the scene context; edits to a scene do not rewrite old runs.</li><li>Record failures and inconclusive attempts as well as passes. Durations are manually entered seconds, not automatic measurements.</li><li>Map positions and routes are manual. A scene linked to a hidden spoiler place is hidden too; a route containing a hidden spoiler waypoint is hidden in full.</li><li>Exports contain private notes. A full backup deliberately contains hidden spoilers; a filtered view packet follows the view’s spoiler setting.</li><li>Keyboard: use Tab to reach actions, Enter/Space to activate them, and Escape to close a dialog. Coordinate fields and route reorder buttons work without a pointer.</li></ul><p class="small-print">Community data candidate: <a href="https://github.com/fbritoferreira/gta6" target="_blank" rel="noreferrer">Open GTA 6 Map</a> advertises CC BY 4.0. Exact-file provenance has not been verified; no data, images or code from that project are bundled or fetched. The default field grid is original abstract artwork.</p></section><section class="card wide"><h2>Reset this notebook</h2><p>Download a full backup first. This removes all current records and local images; the immediately previous local snapshot remains recoverable.</p><button class="danger" data-action="reset">Reset notebook…</button></section></div>`
   );
 }
 
@@ -386,6 +436,7 @@ function openDialog(title, body, submit = null) {
   $("#dialog-content").innerHTML =
     `<div class="dialog-head"><h2 id="dialog-title">${esc(title)}</h2><button class="quiet icon" data-action="close-dialog" aria-label="Close dialog">×</button></div><div class="dialog-body">${body}</div>`;
   const form = dialog.querySelector("form");
+  dialogBaseline = form ? JSON.stringify([...new FormData(form)]) : "";
   if (form && submit)
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -431,22 +482,35 @@ const contextValues = (f) =>
       "expected",
     ].map((key) => [key, value(f, key)]),
   );
-function sceneDialog(sceneId = "", pinId = "") {
-  const s = notebook.scenes.find((s) => s.id === sceneId) || {
-    title: "",
-    pinId: pinId || null,
-    build: "",
-    platform: "",
-    configuration: "",
-    conditions: "",
-    trigger: "",
-    expected: "",
-    notes: "",
-    spoiler: false,
-  };
+function sceneDialog(sceneId = "", pinId = "", template = null) {
+  const s = notebook.scenes.find((s) => s.id === sceneId) ||
+    (template ? { ...template, pinId: pinId || null } : null) || {
+      title: "",
+      pinId: pinId || null,
+      build: "",
+      platform: "",
+      configuration: "",
+      conditions: "",
+      trigger: "",
+      expected: "",
+      notes: "",
+      spoiler: false,
+    };
   openDialog(
     sceneId ? "Edit scene protocol" : "New scene protocol",
-    `<p>Define the repeatable procedure. Existing run snapshots stay unchanged when you edit it.</p><form><div class="form-grid">${field("Scene title", "title", s.title, { required: true, max: 120, wide: true })}<label class="wide">Place (optional)<select name="pinId">${options(safePins(), s.pinId, "No linked place")}</select></label>${contextFields(s)}${field("Notes", "notes", s.notes, { type: "textarea", wide: true })}<label class="check wide"><input type="checkbox" name="spoiler" ${s.spoiler || notebook.pins.find((p) => p.id === s.pinId)?.spoiler ? "checked" : ""}> Contains spoilers</label></div>${formActions("Save scene")}</form>`,
+    `<p>Define the repeatable procedure. Existing run snapshots stay unchanged when you edit it.</p><form><div class="form-grid">${field("Scene title", "title", s.title, { required: true, max: 120, wide: true })}<label class="wide">Place (optional)<select name="pinId">${options(safePins(), s.pinId, "No linked place")}</select></label>${contextFields(s)}${study.protocolFields(s)}${field("Notes", "notes", s.notes, { type: "textarea", wide: true })}<label class="check wide"><input type="checkbox" name="spoiler" ${
+      s.spoiler ||
+      Boolean(
+        s.pinId &&
+        !pinVisible(
+          notebook.pins.find((p) => p.id === s.pinId),
+          false,
+          notebook,
+        ),
+      )
+        ? "checked"
+        : ""
+    }> Contains spoilers</label></div>${formActions("Save scene")}</form>`,
     async (f) => {
       const timestamp = now(),
         record = {
@@ -454,6 +518,7 @@ function sceneDialog(sceneId = "", pinId = "") {
           title: value(f, "title"),
           pinId: value(f, "pinId") || null,
           ...contextValues(f),
+          ...study.protocolValues(f, s),
           notes: value(f, "notes"),
           spoiler: f.has("spoiler"),
           createdAt: s.createdAt || timestamp,
@@ -478,7 +543,7 @@ function sessionDialog(sceneId) {
     first = !notebook.sessions.some((s) => s.sceneId === sceneId);
   openDialog(
     "Start a run",
-    `<p>Freeze a copy of this protocol. Record a separate trial for every repeat.</p><form><div class="form-grid">${field("Run label", "label", "", { required: true, max: 120 })}<label>Role<select name="role"><option value="baseline" ${first ? "selected" : ""}>Baseline / reference</option><option value="candidate" ${!first ? "selected" : ""}>Candidate / changed setup</option></select></label>${contextFields(scene)}${field("Run notes", "notes", "", { type: "textarea", wide: true })}</div>${formActions("Start run")}</form>`,
+    `<p>Freeze a copy of this protocol. Record a separate trial for every repeat.</p><form><div class="form-grid">${field("Run label", "label", "", { required: true, max: 120 })}<label>Role<select name="role"><option value="baseline" ${first ? "selected" : ""}>Baseline / reference</option><option value="candidate" ${!first ? "selected" : ""}>Candidate / changed setup</option></select></label>${contextFields(scene)}${study.protocolFields(scene)}${field("Run notes", "notes", "", { type: "textarea", wide: true })}</div>${formActions("Start run")}</form>`,
     async (f) => {
       const session = {
         id: uid(),
@@ -486,12 +551,14 @@ function sessionDialog(sceneId) {
         label: value(f, "label"),
         role: value(f, "role"),
         ...contextValues(f),
+        ...study.protocolValues(f, scene),
         protocolTitle: scene.title,
         location: pin
           ? `${pin.title} · ${notebook.maps.find((m) => m.id === pin.mapId).name} · ${fixed(pin.x)}, ${fixed(pin.y)}`
           : "",
         notes: value(f, "notes"),
-        spoiler: scene.spoiler || Boolean(pin?.spoiler),
+        spoiler:
+          scene.spoiler || Boolean(pin && !pinVisible(pin, false, notebook)),
         createdAt: now(),
         trials: [],
       };
@@ -507,9 +574,10 @@ function sessionDialog(sceneId) {
 }
 function trialDialog(runId) {
   const run = notebook.sessions.find((s) => s.id === runId);
+  study.resetTimer();
   openDialog(
     `Record trial ${run.trials.length + 1}`,
-    `<p>${esc(run.label)} · ${esc(run.build)} · ${esc(run.platform)}</p><form><div class="form-grid"><label>Observed result<select name="outcome"><option value="pass">Pass</option><option value="fail">Fail</option><option value="inconclusive">Inconclusive</option></select></label><label>Observed duration (seconds)<input type="number" name="duration" min="0" max="86400" step="0.01" placeholder="Optional"><small>Manually measured. Blank means unmeasured.</small></label>${field("Observations", "observations", "", { type: "textarea", required: true, wide: true, help: "What happened, including interruptions and unexpected behavior." })}</div>${formActions("Save trial")}</form>`,
+    `<p>${esc(run.label)} · ${esc(run.build)} · ${esc(run.platform)}</p><form><div class="form-grid"><label>Observed result<select name="outcome"><option value="pass">Pass</option><option value="fail">Fail</option><option value="inconclusive">Inconclusive</option></select></label><label>Observed duration (seconds)<input type="number" name="duration" min="0" max="86400" step="0.01" placeholder="Optional"><small>Manually measured. Blank means unmeasured.</small></label>${study.trialExtras(run)}${field("Observations", "observations", "", { type: "textarea", required: true, wide: true, help: "What happened, including interruptions and unexpected behavior." })}</div>${formActions("Save trial")}</form>`,
     async (f) => {
       const trial = {
         id: uid(),
@@ -517,6 +585,7 @@ function trialDialog(runId) {
         duration:
           value(f, "duration") === "" ? null : Number(value(f, "duration")),
         observations: value(f, "observations"),
+        ...study.trialValues(f, run),
         createdAt: now(),
       };
       if (
@@ -533,15 +602,30 @@ function pinDialog(pinId = "", x = 500, y = 500, mapId = notebook.activeMapId) {
   const p = notebook.pins.find((p) => p.id === pinId) || {
     title: "",
     category: "Test site",
+    layerId: DEFAULT_LAYER.id,
+    tags: [],
     x,
     y,
     mapId,
     notes: "",
     spoiler: false,
   };
+  if (pinId && isReadOnlyPin(p, notebook)) {
+    const layer = notebook.layers.find((l) => l.id === p.layerId);
+    openDialog(
+      "Read-only overlay place",
+      `<h3>${esc(p.title)}</h3><p class="prewrap">${esc(p.notes)}</p><p class="tiny">${esc(layer.namespace)} · ${esc(layer.source.name)} · ${esc(layer.source.revision)}<br>License claim: ${esc(layer.source.license)}</p><p class="tiny muted">The external record stays unchanged. Make an owned copy to track your own discoveries and study notes.</p><button class="primary" data-action="study-copy-pin" data-id="${p.id}">Add owned study copy</button>`,
+    );
+    return;
+  }
   openDialog(
     pinId ? "Edit place" : "Add a place",
-    `<p>${esc(notebook.maps.find((m) => m.id === p.mapId).name)} · coordinates 0–1000 on each axis. Pins stay bound to this map revision.</p><form><div class="form-grid">${field("Place name", "title", p.title, { max: 120, required: true, wide: true })}<label>Category<select name="category">${options(CATEGORIES, p.category)}</select></label><div></div><label>X coordinate<input type="number" name="x" value="${p.x}" min="0" max="1000" step="0.1" required></label><label>Y coordinate<input type="number" name="y" value="${p.y}" min="0" max="1000" step="0.1" required></label>${field("Notes", "notes", p.notes, { type: "textarea", wide: true })}<label class="check wide"><input type="checkbox" name="spoiler" ${p.spoiler ? "checked" : ""}> Contains spoilers</label></div>${formActions("Save place", pinId ? `<button type="button" class="danger quiet" data-action="delete-pin" data-id="${pinId}">Delete place…</button>` : "")}</form>`,
+    `<p>${esc(notebook.maps.find((m) => m.id === p.mapId).name)} · coordinates 0–1000 on each axis. Pins stay bound to this map revision.</p><form><div class="form-grid">${field("Place name", "title", p.title, { max: 120, required: true, wide: true })}<label>Category<input name="category" list="pin-categories" maxlength="80" value="${attr(p.category)}" required><datalist id="pin-categories">${CATEGORIES.map((x) => `<option value="${attr(x)}"></option>`).join("")}</datalist></label><label>Owned layer<select name="layerId">${options(
+      notebook.layers.filter(
+        (l) => !l.readOnly && (notebook.settings.spoilers || !l.spoiler),
+      ),
+      p.layerId,
+    )}</select></label>${field("Tags (comma separated)", "tags", (p.tags ?? []).join(", "), { max: 500, wide: true })}<label>X coordinate<input type="number" name="x" value="${p.x}" min="0" max="1000" step="0.1" required></label><label>Y coordinate<input type="number" name="y" value="${p.y}" min="0" max="1000" step="0.1" required></label>${field("Notes", "notes", p.notes, { type: "textarea", wide: true })}<label class="check wide"><input type="checkbox" name="spoiler" ${p.spoiler ? "checked" : ""}> Contains spoilers</label></div>${formActions("Save place", pinId ? `<button type="button" class="danger quiet" data-action="delete-pin" data-id="${pinId}">Delete place…</button>` : "")}</form>`,
     async (f) => {
       const timestamp = now(),
         record = {
@@ -549,6 +633,15 @@ function pinDialog(pinId = "", x = 500, y = 500, mapId = notebook.activeMapId) {
           id: pinId || uid(),
           title: value(f, "title"),
           category: value(f, "category"),
+          layerId: value(f, "layerId"),
+          tags: [
+            ...new Set(
+              value(f, "tags")
+                .split(",")
+                .map((x) => x.trim())
+                .filter(Boolean),
+            ),
+          ],
           x: Number(f.get("x")),
           y: Number(f.get("y")),
           notes: value(f, "notes"),
@@ -623,6 +716,10 @@ function importDialog(incoming) {
       ["Runs", incoming.sessions.length],
       ["Places", incoming.pins.length],
       ["Routes", incoming.routes.length],
+      ["Templates", incoming.templates.length],
+      ["Tracks", incoming.tracks.length],
+      ["Layers", incoming.layers.length],
+      ["Profiles", incoming.profiles.length],
     ]
       .map(
         ([label, count]) =>
@@ -634,13 +731,38 @@ function importDialog(incoming) {
   );
 }
 
+const study = createStudyUI({
+  ui,
+  esc,
+  options,
+  tag,
+  fixed,
+  fmtDate,
+  pageHead,
+  field,
+  formActions,
+  value,
+  contextFields,
+  contextValues,
+  commit,
+  openDialog,
+  toast,
+  render,
+  mapView,
+  sceneDialog,
+  getNotebook: () => notebook,
+  getStore: () => store,
+});
+
 document.addEventListener("click", async (e) => {
   const target = e.target.closest("[data-action]");
   if (!target || !notebook) return;
   const { action, id, view } = target.dataset;
   try {
+    if (await study.action(action, target)) return;
     if (action === "nav") {
       ui.view = view;
+      ui.fogMark = false;
       location.hash = view;
       render(true);
     } else if (action === "new-scene") sceneDialog();
@@ -692,6 +814,15 @@ document.addEventListener("click", async (e) => {
           return n;
         }, "Trial deleted.");
     } else if (action === "delete-pin") {
+      if (
+        isReadOnlyPin(
+          notebook.pins.find((p) => p.id === id),
+          notebook,
+        )
+      )
+        throw new Error(
+          "External overlay records are read-only. Add an owned study copy instead.",
+        );
       if (
         confirm(
           "Delete this place? Linked scene protocols will be unlinked and its route waypoints removed. Previous run location snapshots are kept.",
@@ -751,7 +882,11 @@ document.addEventListener("click", async (e) => {
       } else {
         download(
           exportPacket(notebook, {
-            view: ui.view,
+            view:
+              ui.view === "routes" && ui.routeMode === "tracks"
+                ? "tracks"
+                : ui.view,
+            trackId: ui.trackId,
             filters: ui.filters,
             routeId: ui.routeId,
             sessionIds: [ui.before, ui.after],
@@ -781,7 +916,12 @@ document.addEventListener("click", async (e) => {
       if (
         await commit(
           (n) =>
-            action === "merge-import" ? mergeNotebooks(n, incoming) : incoming,
+            action === "merge-import"
+              ? {
+                  ...mergeNotebooks(n, incoming),
+                  settings: { spoilers: false },
+                }
+              : incoming,
           "Notebook imported. Spoilers are hidden.",
         )
       ) {
@@ -826,12 +966,16 @@ document.addEventListener("click", async (e) => {
 document.addEventListener("input", (e) => {
   if (e.target.dataset.filter) {
     ui.filters[e.target.dataset.filter] = e.target.value;
+    ui.observationPage = 0;
+    ui.pinPage = 0;
+    ui.scenePage = 0;
     render();
   }
 });
 document.addEventListener("change", async (e) => {
   const t = e.target;
   try {
+    if (await study.change(t)) return;
     if (t.id === "spoilers") {
       const requested = t.checked;
       await commit(
@@ -845,6 +989,9 @@ document.addEventListener("change", async (e) => {
       );
     } else if (t.dataset.filter) {
       ui.filters[t.dataset.filter] = t.value;
+      ui.observationPage = 0;
+      ui.pinPage = 0;
+      ui.scenePage = 0;
       render();
     } else if (t.id === "active-map" || t.id === "data-active-map") {
       await commit((n) => {
@@ -852,6 +999,17 @@ document.addEventListener("change", async (e) => {
         return n;
       }, "Map revision changed. Existing pin coordinates were preserved.");
     } else if (t.dataset.discover) {
+      if (
+        isReadOnlyPin(
+          notebook.pins.find((p) => p.id === t.dataset.discover),
+          notebook,
+        )
+      ) {
+        render();
+        throw new Error(
+          "External overlay progress is read-only. Add an owned study copy.",
+        );
+      }
       const discovered = t.checked;
       await commit(
         (n) => {
@@ -872,11 +1030,16 @@ document.addEventListener("change", async (e) => {
       ui.after = t.value;
       render();
     } else if (t.dataset.stepNote) {
-      await commit((n) => {
+      const note = t.value,
+        stepId = t.dataset.stepNote;
+      ui.pendingStepNotes ??= {};
+      ui.pendingStepNotes[stepId] = note;
+      const saved = await commit((n) => {
         const r = n.routes.find((r) => r.id === t.dataset.route);
-        r.steps.find((s) => s.id === t.dataset.stepNote).note = t.value;
+        r.steps.find((s) => s.id === stepId).note = note;
         return n;
       }, "Waypoint note saved.");
+      if (saved) delete ui.pendingStepNotes[stepId];
     } else if (t.id === "confirm-replace")
       document.querySelector('[data-action="replace-import"]').disabled =
         !t.checked;
@@ -891,6 +1054,11 @@ document.addEventListener("change", async (e) => {
   }
 });
 document.addEventListener("submit", async (e) => {
+  if (["track-coordinate", "fog-coordinate"].includes(e.target.id)) {
+    e.preventDefault();
+    await study.submit(e.target);
+    return;
+  }
   if (e.target.id !== "add-waypoint") return;
   e.preventDefault();
   const f = new FormData(e.target),
@@ -904,10 +1072,13 @@ document.addEventListener("submit", async (e) => {
     return n;
   }, "Waypoint added.");
 });
-document.addEventListener("click", (e) => {
+document.addEventListener("click", async (e) => {
   const stage = e.target.closest("#map-stage");
   if (!stage || e.target.closest("button") || !notebook) return;
   const rect = stage.getBoundingClientRect();
+  const x = Math.round(((e.clientX - rect.left) / rect.width) * 10000) / 10,
+    y = Math.round(((e.clientY - rect.top) / rect.height) * 10000) / 10;
+  if (await study.mapClick(stage, x, y)) return;
   pinDialog(
     "",
     Math.round(((e.clientX - rect.left) / rect.width) * 10000) / 10,
@@ -960,9 +1131,37 @@ async function importMap(file) {
     },
   );
 }
+window.addEventListener("beforeunload", (e) => {
+  const form = document.querySelector("#editor[open] form");
+  const dirty =
+    form && JSON.stringify([...new FormData(form)]) !== dialogBaseline;
+  const pending = Object.entries(ui.pendingStepNotes ?? {}).some(
+    ([id, text]) => {
+      const step = notebook?.routes
+        .flatMap((r) => r.steps)
+        .find((s) => s.id === id);
+      return step && step.note !== text;
+    },
+  );
+  if (dirty || pending) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+});
 window.addEventListener("hashchange", () => {
   const view = location.hash.slice(1);
-  if (["journal", "places", "routes", "compare", "data"].includes(view)) {
+  if (
+    [
+      "journal",
+      "places",
+      "routes",
+      "compare",
+      "data",
+      "overview",
+      "templates",
+      "observations",
+    ].includes(view)
+  ) {
     ui.view = view;
     if (notebook) render();
   }
@@ -973,7 +1172,18 @@ async function boot() {
     notebook = validateNotebook(store.notebook);
     warning(store.warning);
     const view = location.hash.slice(1);
-    if (["journal", "places", "routes", "compare", "data"].includes(view))
+    if (
+      [
+        "journal",
+        "places",
+        "routes",
+        "compare",
+        "data",
+        "overview",
+        "templates",
+        "observations",
+      ].includes(view)
+    )
       ui.view = view;
     render();
     if ("serviceWorker" in navigator) {

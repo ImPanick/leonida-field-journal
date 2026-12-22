@@ -378,7 +378,7 @@ const { chromium } = require("playwright");
         );
         await page.locator("#active-map").selectOption("field-grid-v1");
         await page.waitForFunction(
-          () => document.querySelectorAll(".pin-card").length === 101,
+          () => document.querySelectorAll(".pin-card").length === 50,
         );
       },
     );

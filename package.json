@@ -1,14 +1,15 @@
 {
   "name": "leonida-field-journal",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "An offline field journal for repeatable scene baselines and manual mod QA.",
   "license": "MIT",
   "scripts": {
     "start": "node scripts/serve.mjs",
-    "test": "node --test tests/model.test.mjs tests/server.test.mjs",
+    "test": "node --test tests/model.test.mjs tests/study.test.mjs tests/server.test.mjs",
     "test:browser": "node tests/browser.cjs",
+    "test:expanded": "node tests/expanded.cjs",
     "check:public": "node scripts/check-public.mjs",
     "package:public": "node scripts/package.mjs"
   },

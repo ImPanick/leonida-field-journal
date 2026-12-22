@@ -1,42 +1,45 @@
 # Leonida Field Journal
 
-An offline companion for repeatable scene baselines and manual mod QA. Define a scene, record reference and candidate runs, count repeated observations, and compare them with their build, platform and conditions intact. Your own places and routes help you return to the same scene.
+An independent, offline field-study companion for repeatable scene baselines and manual mod QA. Define a protocol, freeze a reference and candidate setup, confirm each attempt's checklist, and compare the observations with their context intact. Personal places, overlays, exploration fog and routes support the experiment.
 
-No account, game installation, runtime package download or hosted service is needed. The app ships with an original abstract field grid and no game locations. All observations and progress are entered by the user. **No native GTA VI integration or compatibility is claimed.**
+**No account, game installation, runtime package download or hosted service is required. No native GTA VI integration, in-game fog removal or Loot Goblin compatibility is claimed.** Original MIT code and abstract schematic artwork only; no Rockstar imagery, game assets, leaked code or unverified community dataset is included.
 
 ## Run locally
 
-Install Node.js 20 or newer, then from this folder:
+Install Node.js 20 or newer, then in this folder:
 
 ```sh
 npm start
 ```
 
-Open **http://127.0.0.1:4173** in your browser. There is no `npm install` step to run the app. Keep the same browser profile and address to return to your notebook. The service worker caches the app after the first visit; wait for **Offline app shell ready** in the footer before relying on an offline reload.
+Open **http://127.0.0.1:4173**. There is no `npm install` step to use the app. Keep this browser profile and exact address to return to your notebook. Wait for **Offline app shell ready** before relying on an offline reload. See [installation and updates](docs/installation.md).
 
-## What you can do
+## What v0.2 adds
 
-- Save scene protocols with exact build, platform, configuration, conditions, trigger/reset steps, expected result and notes.
-- Freeze those fields in baseline/candidate runs; record individual pass, fail or inconclusive trials and optional manual durations.
-- Compare two runs, their raw repeat counts, measured-duration means and context differences.
-- Add, edit, search and categorize personal places; keep dated discovery progress.
-- Use a schematic or your own local raster map. Each new image gets a distinct map revision.
-- Plan manual routes with ordered/repeated waypoints, per-stop notes and keyboard reorder buttons.
-- Keep spoilers hidden, export a filtered evidence packet, or move a full notebook between browsers with validated JSON.
+- Reusable protocol templates, repeat targets, tags and frozen per-trial preflight checklists.
+- Event/severity observations, a browser stopwatch, append-only follow-up notes, search/filter/date controls, scoped JSON and spreadsheet-safe CSV exports.
+- Conclusive pass rates, measured sample counts, median/range/p90/sample deviation, accessible measurement charts/tables and study progress.
+- Custom pin categories and owned layers; an additive namespace/provenance registry for neutral external overlays, read-only source records and explicit conflict refusal.
+- Per-profile notebook exploration fog: preserve noted areas by default, or reveal the background without changing discoveries, collectibles, spoilers or other records.
+- Map-revision-bound manual tracks, ordered routes with independent stop-visit progress, and local raster map support.
+- Validated version-one migration, an unmodified legacy recovery copy, five previous snapshots, future-schema preservation, bounded rendering and improved error handling.
 
-Start with **New scene**, or use **Data & setup → Add synthetic examples** to learn the workflow. Every example is invented.
+Start with **New scene**, **Protocol templates**, or opt into invented examples under **Data & setup**. The field grid is abstract and examples contain no real game facts. Every build label, observation, discovery and explored area is user-entered.
 
 ## Documentation
 
-- [Installation, offline use, updates and removal](docs/installation.md)
-- [Using and configuring the notebook](docs/user-guide.md)
-- [Data format, backup and recovery](docs/data-format.md)
-- [Compatibility and limitations](docs/compatibility.md)
-- [Map and community data provenance](docs/provenance.md)
+- [Feature and workflow guide](docs/features.md)
+- [Notebook configuration and use](docs/user-guide.md)
+- [Installation, updates, offline use and removal](docs/installation.md)
+- [Portable schema, migration and recovery](docs/data-format.md)
+- [Additive overlays, provenance and notebook fog](docs/overlays-and-fog.md)
+- [Compatibility and verification limits](docs/compatibility.md)
+- [Security and privacy design](docs/security.md)
+- [Map/data provenance](docs/provenance.md)
 
-## Development
+## Development and tests
 
-The production app uses native ES modules, IndexedDB and a service worker. It has zero production dependencies. The local server uses Node's standard library. Run domain and server tests without installing packages:
+Production uses native ES modules, IndexedDB, SVG and a service worker, with zero third-party runtime dependencies. The local server uses Node's standard library. Domain and HTTP tests need no package installation:
 
 ```sh
 npm test
@@ -48,12 +51,13 @@ For browser tests, install the lockfile-pinned development dependency and Chromi
 npm ci --ignore-scripts
 npx playwright install chromium
 npm run test:browser
+npm run test:expanded
 ```
 
-Use `CHROMIUM_PATH=/path/to/chromium npm run test:browser` to test with a locally installed Chromium. The browser test starts the real local server, uses an isolated temporary browser profile, and saves evidence under ignored `test-results/`. All test records are synthetic; these tests do not establish game compatibility.
+Use `CHROMIUM_PATH=/path/to/chromium` to test with a locally installed Chromium. Tests start the shipped local server and use temporary isolated profiles. All fixtures are invented. Evidence goes under ignored `test-results/`; synthetic browser success establishes no native game or third-party-mod compatibility.
 
-In a Git checkout, enable the repository hook with `git config core.hooksPath .githooks`. `npm run check:public` checks tracked paths. `npm run package:public` produces a public source archive from a clean committed tree; a source ZIP without `.git` can run and test the app but cannot make a Git-based archive.
+In a Git checkout, enable the boundary hook with `git config core.hooksPath .githooks`. `npm run check:public` checks tracked paths. `npm run package:public` creates a source ZIP from a clean committed tree; packaging needs Git and `unzip` on PATH. The extracted ZIP can run and test the app without `.git`.
 
-## License
+## Ownership and license
 
-Original code, documentation and schematic artwork: [MIT](LICENSE). User notebooks and local map images retain their owners' rights. No third-party game imagery, guide dataset or assets are bundled. This is an independent fan companion, unaffiliated with Rockstar Games or Take-Two Interactive. Their names and trademarks belong to their respective owners.
+Original application code, documentation, tests and abstract schematic: [MIT](LICENSE). User notebooks, external overlay data and local images retain their owners' rights and provenance. Rockstar Games retains full ownership of its assets; none are copied or included here. This independent fan companion is unaffiliated with Rockstar Games or Take-Two Interactive. Their names and trademarks belong to their respective owners.

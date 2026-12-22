@@ -1,43 +1,55 @@
-# Using your field journal
+# Configure and use the notebook
 
-## Scenes, runs and trials
+## Journal and templates
 
-A **scene** is a repeatable protocol. Give it a specific title and build/platform label. Record your configuration or mod set, conditions, trigger/reset steps and expected result. Exact build names are user-entered labels; the app never inspects a running game. A place link is optional.
+Create a scene with a title, exact build/platform labels, configuration, conditions, trigger/reset steps and expected result. Add notes, tags, a repeat target and one preflight step per line. A place link is optional. **Save template** stores a reusable copy; **Protocol templates → Use template** creates an independent scene that can be adjusted before saving.
 
-Use **Start a run** to copy that protocol into a baseline/reference or candidate/changed-setup run. Adjust the copied context to describe the actual setup, then save it. Context is frozen for that run. Later edits to the scene, or its place, do not rewrite older run records.
+Start a baseline/reference run, then a candidate/changed-setup run. Each copies the protocol and freezes its own context, checklist and target. Later scene/template/place edits do not rewrite that evidence. Build names and all results are manual labels, never runtime verification.
 
-Use **Record trial** once per attempt. Enter an observation and choose pass, fail or inconclusive. If you measured a duration, enter seconds. Blank is unmeasured; zero is a recorded zero. Counts include inconclusive trials, while mean duration uses only measured trials and shows their count. Expand **Frozen context & observations** for the full record. You may delete an erroneous trial after confirmation.
+Record a separate trial for each repeat. Choose outcome/severity, describe the event and observation, add tags if useful, and confirm the preflight steps actually completed. Unconfirmed steps are retained as incomplete evidence. Duration is optional seconds; blank is unmeasured and zero is measured zero. The browser stopwatch is an optional elapsed-time aid. It does not observe the game.
 
-Deleting a scene also deletes its runs/trials after confirmation. Deleting a place unlinks current scene protocols and removes route waypoints, while old run location snapshots remain. Download backups before deleting evidence.
+Expand a run for raw observations and frozen context. Add follow-up notes without replacing the original observation. Deleting an erroneous trial requires confirmation. Deleting a scene deletes its runs/trials; a template deletion preserves all copied scenes. Keep backups before removing evidence.
 
-## Search and compare
+## Observation filters and analysis
 
-Journal search includes protocol fields, run labels/context and trial observations. Build/platform filters include matching frozen runs even when the scene was later edited. Only matching runs are included in a journal view export.
+The Observations page filters trial text/event/follow-ups, outcome, severity, scene, build, platform, tag and UTC dates. There are 50 rows per page. Export view JSON includes matching trials and required context; **Export filtered CSV** uses the same filters. Clear filters to restore the complete visible ledger.
 
-In **Compare runs**, choose reference and changed-setup records. The ledger highlights differences in protocol, location, build, platform, configuration, conditions, trigger and expected behavior. Different scenes are also flagged. Compare raw observations as well as counts. The app does not infer causation, significance, verified runtime conditions or native support from the results.
+Compare two runs to inspect context differences, repeat counts, conclusive pass rates and measured-duration distributions. Inconclusive attempts remain visible and are excluded from the pass-rate denominator. Duration summaries use measured attempts, including measured failures/inconclusive attempts. The plot and measurement table are bounded previews; exports retain all matching records. Summaries do not imply causal or statistical significance. See the [feature guide](features.md).
 
-Comparison view export contains just the selected visible runs and their scene/place references. Scene protocols in the packet reflect their current text; each run preserves its own frozen text.
+Study overview displays outcomes by build, repeat-plan progress and owned-place discoveries. Journal search/build/platform filters also scope its experiment summary; discovery counts include visible owned places across maps.
 
-## Places and maps
+## Places, layers and maps
 
-Use **Add place**, or click the map/grid. Coordinate fields provide a full keyboard alternative. X increases rightward and Y downward, each from 0 to 1000. These normalized image positions are not game coordinates. Categories are Test site, Vantage point, Landmark, Collectible and Other. Notes are searchable.
+Use **Add place** or click the map. Coordinate inputs provide a complete keyboard alternative. X increases rightward and Y downward, from 0 to 1000 independently on each axis. These are image/notebook positions, not native game coordinates. Enter a suggested or custom category, choose an owned layer, and add notes/tags. Search includes title, category, notes and tags. Pin lists have 50 places per page and the map shows at most 400 markers at a time.
 
-Mark a place **Discovered** to record a dated change. Unchecking resets progress and adds a log entry; it does not erase history. Search/category/progress filters apply to the current map revision. The discovered count is for the filtered visible places, not a game's total completion.
+A discovery checkbox adds a dated history entry. Resetting it records another entry rather than erasing history. External overlay references are read-only; view their source details or make an owned study copy to track personal progress. The original remains intact, with provenance retained in the copy's JSON metadata.
 
-In **Data & setup**, add a local PNG, JPEG or WebP (up to 2 MB, at most 20,000 pixels on each axis). Name its map revision. The image stays in this browser; the app never uploads it. A new image always creates a new revision, with its own pins and coordinate frame. Switch the active revision to return to old pins. No alignment, map calibration or automatic coordinate conversion is assumed between revisions.
+Open **Overlay layers** for visibility toggles and settings. Higher priority draws on top; the list is available when pins overlap. Owned layers can be named/colored/classified as spoilers. External layer settings adjust local color, priority and visibility while source records stay read-only. **Import neutral overlay** accepts only the documented namespaced format and requires target-frame confirmation. See [overlays and fog](overlays-and-fog.md).
 
-## Routes
+**Data & setup → Add local map image** accepts PNG/JPEG/WebP up to 2 MB. Name the new revision. Existing pins/routes/tracks stay on their original map, with no automatic conversion. Switch active map to return to them. Missing image bytes can be restored by merging a matching full backup. The app never uploads images or fetches proprietary maps.
 
-Create a route for one map revision. Add waypoints, including repeated stops for a circuit. Move steps up/down with buttons, add per-step notes, and remove steps as needed. Waypoint notes save when focus leaves the field. Straight dashed lines indicate ordering only; the app has no road graph, distance calculation, travel time or live navigation. A route view export contains the selected route and all its visible places.
+## Notebook fog and profiles
 
-## Spoilers
+The map's background visibility starts at **Preserve exploration fog**. **Note explored areas** adds a cell by click or normalized coordinates. **Reveal entire background** removes the notebook shade; switching back restores the same noted areas. No toggle marks pins discovered, changes collectibles or affects spoilers.
 
-Spoilers start hidden. Mark scenes, places or routes that contain them. Hidden places also hide linked scenes and entire routes containing those waypoints. Adding a spoiler waypoint carries the spoiler flag into the route; edit the route deliberately to clear that flag. Hidden scene/run records do not appear in comparison selectors, build options or view exports. A run copies its scene/place spoiler classification at creation, so unlinking it later does not expose that snapshot automatically.
+Profiles store only their fog mode and per-map noted areas. Create one in **Data & setup → Visibility profile**, then select it above a map. Observations and discovery progress remain the same when switching profiles. Full backup/import preserves profiles; filtered evidence packets intentionally omit unrelated exploration history. No control removes in-game fog.
 
-**Show spoilers** is stored in the local notebook. With it enabled, view exports can include the visible spoilers. Imported and filtered packets open with spoilers hidden. A **full backup deliberately includes all hidden records**. Review a file before sharing; notes and image pixels may contain sensitive information that cannot be classified automatically.
+## Routes and tracks
 
-## Backup and preferences
+A route belongs to one map revision. Add ordered/repeated places, move them up/down, and save per-stop notes by leaving the field. **Visited on this route** records circuit progress independently of place discovery and fog history. Removing a waypoint preserves its place.
 
-The only persistent display preference is spoiler visibility; view/search selections are session-only. Use **Export view** for a focused packet, and **Data & setup → Download full backup** for a complete portable notebook. Full backups include map images by default; uncheck the option to omit them. View exports always omit images. Import previews counts and offers new-record merge or an explicitly confirmed replacement. See [data and recovery](data-format.md).
+Switch to **Manual tracks** to create a named path. Append points by map click or X/Y form, undo the last point, or reverse the order. Points remain tied to the chosen map revision and owned layer. Lines represent manual order only; normalized grid length is not distance, travel time, roads or live navigation.
 
-Use Tab/Shift+Tab for navigation, Enter/Space for buttons, Escape to close dialogs and the skip link to reach the notebook. There are no global single-letter shortcuts. The layout supports narrow screens, visible focus and reduced-motion preferences.
+## Spoilers and exports
+
+Spoilers begin hidden. Classify scenes, places, routes and layers that contain them. Hidden places/layers hide linked scene/run references; a route containing a hidden spoiler waypoint is hidden in full. Runs retain their own copied spoiler classification. Hiding a layer is a display choice; marking it as a spoiler is a distinct filtering rule.
+
+Show spoilers deliberately when needed. Filtered exports follow the view's current spoiler setting and omit local image bytes. Full backups deliberately contain all hidden records and images by default. Image pixels and free-form metadata cannot be automatically classified; review any file before sharing.
+
+## Persistence and recovery
+
+Saved settings include spoiler visibility, layer display preferences and all visibility profiles. Search, page, selected run and current map-marking modes are session-only UI choices. The active map/profile and notebook data are stored locally for this browser profile and exact host/port.
+
+Download full JSON backups regularly. Imports show a preview and offer additive merge or separately confirmed replacement. Conflicting records refuse the entire merge. Recovery history contains up to five preceding snapshots and, after an upgrade, the original version-one snapshot. Restoring is explicit and atomic. **Stored recovery bundle** downloads raw diagnostic snapshots, including private/hidden records, and is not a normal import file.
+
+Tab/Shift+Tab navigate actions, Enter/Space activate them, and Escape closes dialogs. Coordinate inputs and route buttons work without a pointer. The skip link reaches the notebook. The map marker list is the keyboard alternative to overlapping spatial pins. There are no global single-letter shortcuts; reduced-motion preferences are respected.

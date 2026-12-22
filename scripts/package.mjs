@@ -19,8 +19,9 @@ const allowed =
 for (const file of files)
   if (!allowed.test(file)) throw new Error(`Unreviewed public path: ${file}`);
 mkdirSync("artifacts", { recursive: true });
+const version = JSON.parse(readFileSync("package.json", "utf8")).version;
 const archive = path.resolve(
-  "artifacts/Leonida_Field_Journal_Public_Source.zip",
+  `artifacts/Leonida_Field_Journal_v${version}_Public_Source.zip`,
 );
 execFileSync("git", [
   "archive",

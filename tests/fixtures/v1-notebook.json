@@ -1,0 +1,176 @@
+{
+  "format": "leonida-field-journal",
+  "schemaVersion": 1,
+  "scope": "full",
+  "exportedAt": "2026-12-22T20:30:22.018Z",
+  "notebook": {
+    "format": "leonida-field-journal",
+    "schemaVersion": 1,
+    "settings": {
+      "spoilers": false
+    },
+    "activeMapId": "field-grid-v1",
+    "maps": [
+      {
+        "id": "field-grid-v1",
+        "name": "Field grid",
+        "revision": "Original schematic · v1",
+        "kind": "schematic",
+        "image": "",
+        "width": 1000,
+        "height": 1000
+      }
+    ],
+    "pins": [
+      {
+        "id": "5dfdf383-51fa-4c24-bba5-fdc57940ffd9",
+        "mapId": "field-grid-v1",
+        "title": "North observation point",
+        "category": "Test site",
+        "x": 330,
+        "y": 260,
+        "notes": "Synthetic example. This is not a real game location.",
+        "spoiler": false,
+        "discovered": false,
+        "discoveryLog": [],
+        "createdAt": "2026-12-22T20:30:22.000Z",
+        "updatedAt": "2026-12-22T20:30:22.000Z"
+      },
+      {
+        "id": "6bb7ff86-56e2-4aa9-9d4b-99a6709185c6",
+        "mapId": "field-grid-v1",
+        "title": "South return point",
+        "category": "Vantage point",
+        "x": 640,
+        "y": 740,
+        "notes": "Synthetic example. This is not a real game location.",
+        "spoiler": false,
+        "discovered": false,
+        "discoveryLog": [],
+        "createdAt": "2026-12-22T20:30:22.000Z",
+        "updatedAt": "2026-12-22T20:30:22.000Z"
+      }
+    ],
+    "scenes": [
+      {
+        "id": "85e32c4f-9021-4c80-8d19-c5b4df1a1140",
+        "title": "Synthetic · pedestrian crossing",
+        "pinId": "5dfdf383-51fa-4c24-bba5-fdc57940ffd9",
+        "build": "Example build A",
+        "platform": "Other / unspecified",
+        "configuration": "Unmodified reference (synthetic)",
+        "conditions": "Daylight; dry; stationary observer; same camera position.",
+        "trigger": "Observe one crossing cycle from the marked point, then reset the scene.",
+        "expected": "Crossing completes without interruption.",
+        "notes": "Invented data for learning the workflow. All results are manual examples.",
+        "spoiler": false,
+        "createdAt": "2026-12-22T20:30:22.000Z",
+        "updatedAt": "2026-12-22T20:30:22.000Z"
+      }
+    ],
+    "sessions": [
+      {
+        "id": "592e64b9-3758-4db8-bc08-ab7ddd742311",
+        "sceneId": "85e32c4f-9021-4c80-8d19-c5b4df1a1140",
+        "label": "Reference · synthetic",
+        "role": "baseline",
+        "build": "Example build A",
+        "platform": "Other / unspecified",
+        "configuration": "Unmodified reference (synthetic)",
+        "conditions": "Daylight; dry; stationary observer; same camera position.",
+        "trigger": "Observe one crossing cycle from the marked point, then reset the scene.",
+        "expected": "Crossing completes without interruption.",
+        "protocolTitle": "Synthetic · pedestrian crossing",
+        "location": "North observation point",
+        "notes": "Synthetic observations only.",
+        "spoiler": false,
+        "createdAt": "2026-12-22T20:30:22.000Z",
+        "trials": [
+          {
+            "id": "205e5d75-7e81-4357-9382-eb91e6b3fdfc",
+            "outcome": "pass",
+            "observations": "Invented cycle completed.",
+            "duration": 12,
+            "createdAt": "2026-12-22T20:30:22.000Z"
+          },
+          {
+            "id": "18e744a9-50eb-4d2e-b961-2a3b609628ec",
+            "outcome": "pass",
+            "observations": "Invented cycle completed.",
+            "duration": 13,
+            "createdAt": "2026-12-22T20:30:22.000Z"
+          },
+          {
+            "id": "f732fb1c-04ce-4599-9211-0a8a284f7a25",
+            "outcome": "pass",
+            "observations": "Invented cycle completed.",
+            "duration": 14,
+            "createdAt": "2026-12-22T20:30:22.000Z"
+          }
+        ]
+      },
+      {
+        "id": "dcbc8642-d80a-4aec-ab55-cbcfaa4177ca",
+        "sceneId": "85e32c4f-9021-4c80-8d19-c5b4df1a1140",
+        "label": "Changed setup · synthetic",
+        "role": "candidate",
+        "build": "Example build A",
+        "platform": "Other / unspecified",
+        "configuration": "Example configuration B (synthetic)",
+        "conditions": "Daylight; dry; stationary observer; same camera position.",
+        "trigger": "Observe one crossing cycle from the marked point, then reset the scene.",
+        "expected": "Crossing completes without interruption.",
+        "protocolTitle": "Synthetic · pedestrian crossing",
+        "location": "North observation point",
+        "notes": "Synthetic observations only.",
+        "spoiler": false,
+        "createdAt": "2026-12-22T20:30:22.000Z",
+        "trials": [
+          {
+            "id": "a8f9c7a9-ac47-4c52-9c85-58736cf416c5",
+            "outcome": "pass",
+            "observations": "Invented cycle completed.",
+            "duration": 15,
+            "createdAt": "2026-12-22T20:30:22.000Z"
+          },
+          {
+            "id": "43628a3b-1623-464c-81b1-ed8b33f8f718",
+            "outcome": "fail",
+            "observations": "Invented interruption on trial 2.",
+            "duration": 16,
+            "createdAt": "2026-12-22T20:30:22.000Z"
+          },
+          {
+            "id": "3f045476-a11d-4c0a-b320-11337bd3c892",
+            "outcome": "pass",
+            "observations": "Invented cycle completed.",
+            "duration": 17,
+            "createdAt": "2026-12-22T20:30:22.000Z"
+          }
+        ]
+      }
+    ],
+    "routes": [
+      {
+        "id": "9b2dc4cd-6fd6-43e9-953e-b89fdbe9904a",
+        "title": "Synthetic · observation circuit",
+        "mapId": "field-grid-v1",
+        "notes": "Manual straight segments, not roads or directions.",
+        "spoiler": false,
+        "steps": [
+          {
+            "id": "d6e0916d-6628-4499-9435-7352de8ce6d5",
+            "pinId": "5dfdf383-51fa-4c24-bba5-fdc57940ffd9",
+            "note": "Reset before observing."
+          },
+          {
+            "id": "4ab921a6-0833-4a44-9583-2653dd0188fb",
+            "pinId": "6bb7ff86-56e2-4aa9-9d4b-99a6709185c6",
+            "note": "Reset before observing."
+          }
+        ],
+        "createdAt": "2026-12-22T20:30:22.000Z"
+      }
+    ]
+  }
+}

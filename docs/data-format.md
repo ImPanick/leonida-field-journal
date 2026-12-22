@@ -1,49 +1,48 @@
-# Data, backup and recovery
+# Portable data and recovery
 
-The notebook is stored in the `leonida-field-journal-v1` IndexedDB database for this origin, in a `snapshots` object store. `current` and the preceding valid `backup` are committed together. A revision counter refuses stale-tab saves. A failed transaction leaves the previous committed data intact. If current data fails validation on startup, the app attempts the preceding valid snapshot and warns you. If both fail, the invalid records are preserved and a clearly temporary notebook is opened.
+## Notebook schema 2
 
-The local snapshot is for short-term recovery. Browser eviction or clearing site data can remove both snapshots. Use **Download full backup** regularly. The browser's persistent-storage request is optional and may be denied.
+Exports are UTF-8 JSON envelopes with `format: "leonida-field-journal"`, `schemaVersion: 2`, `scope`, `exportedAt` and a `notebook` object. The notebook repeats format/schema version and contains:
 
-## JSON envelope
+| Field                         | Purpose                                                                                                                         |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `settings.spoilers`           | Explicit spoiler visibility                                                                                                     |
+| `maps`, `activeMapId`         | Original schematic or local raster revisions and normalized coordinate frames                                                   |
+| `layers`                      | Namespaced overlay registry: name, color, priority, visibility, spoiler flag, source provenance and derived read-only ownership |
+| `pins`                        | Revision/layer-bound places, custom categories, tags, notes and discovery history                                               |
+| `scenes`                      | Reusable procedure fields, checklist, repeat goal and optional place reference                                                  |
+| `sessions`                    | Frozen baseline/candidate context, checklist, goal, tags and individual trials                                                  |
+| `templates`                   | Independent reusable protocol definitions                                                                                       |
+| `routes`                      | Same-map waypoints, notes and independent `visitedAt` progress                                                                  |
+| `tracks`                      | Same-map manually plotted points and owned layer reference                                                                      |
+| `profiles`, `activeProfileId` | Independent notebook-fog mode and per-map noted grid cells                                                                      |
 
-Exported files are ordinary UTF-8 JSON:
+Trials include event, severity, tags, outcome, observations, nullable duration, per-attempt checklist snapshot and dated follow-up annotations. The checklist must match the labels/IDs in its frozen parent run. Durations are seconds from 0–86,400; positions are finite 0–1000 on each axis. IDs are 1–80 ASCII letters/digits/hyphens/underscores. Tags are case-insensitively unique (up to 12, 40 characters each).
 
-```json
-{
-  "format": "leonida-field-journal",
-  "schemaVersion": 1,
-  "scope": "full",
-  "exportedAt": "2026-12-22T00:00:00.000Z",
-  "notebook": {
-    "format": "leonida-field-journal",
-    "schemaVersion": 1,
-    "settings": { "spoilers": false },
-    "activeMapId": "field-grid-v1",
-    "maps": [],
-    "pins": [],
-    "scenes": [],
-    "sessions": [],
-    "routes": []
-  }
-}
-```
+Title limit: 120 characters. Build/platform: 80. Main notes/procedure fields: 6,000 (configuration: 1,000). Follow-up note: 3,000. Checklist: 40 steps with labels up to 300 characters. Repeat target: integer 1–1,000. Full normalized notebook: at most 11.5 MB compact JSON, within the 12 MB file-import bound.
 
-This is a structural sketch; an actual valid notebook needs at least one map. Generate a complete valid file with the app. `scope` identifies `full`, `journal`, `places`, `routes` or `compare`; import does not assume that a file is complete merely because it is valid.
+Record limits: 32 maps, 64 layers, 20 visibility profiles, 5,000 pins, 2,000 scenes, 4,000 runs with 1,000 trials each, 200 templates, 500 routes with 500 stops each, 200 tracks with 2,000 points each, 100 follow-up notes per trial and 1,000 discovery changes per pin. Each profile/map has up to 400 noted fog cells on a 20×20 grid. These are validation bounds, not performance promises at every maximum simultaneously.
 
-- **Maps:** stable ID, name, revision, kind (`schematic` or `image`), image data URL or empty string, width and height. Embedded images are limited to PNG/JPEG/WebP; no SVG or external image URL is accepted.
-- **Pins:** ID, map ID, title, category, normalized X/Y, notes, spoiler flag, discovered flag, dated discovery log, created/updated timestamps.
-- **Scenes:** ID, title, optional pin ID, build, platform, configuration, conditions, trigger, expected result, notes, spoiler flag, timestamps.
-- **Sessions (runs):** ID, scene ID, label, role, copied context fields, copied protocol title/location, notes, spoiler flag, timestamp and trials. Each trial has ID, outcome, observations, duration in seconds or `null`, and timestamp.
-- **Routes:** ID, title, map ID, notes, spoiler flag, timestamp and ordered steps. Each step has an ID, pin ID and note; repeated pin IDs are allowed with unique step IDs.
+User images accept embedded PNG/JPEG/WebP data URLs only, never SVG or remote URLs. Image bytes may be omitted while map identity, dimensions and pin coordinates remain. Adding a new image creates a new revision; no calibration or reprojection is assumed. Merging a matching full backup restores omitted bytes without replacing unrelated map revisions.
 
-IDs use ASCII letters, digits, hyphens or underscores (1–80 characters). Map references, scene references, route map bindings and unique IDs are checked. Durations must be finite from 0–86,400 seconds; coordinates must be finite from 0–1000. Titles are limited to 120 characters, build/platform labels to 80, main text fields to 6,000 and waypoint notes to 1,000.
+## Migration
 
-Limits per notebook: 32 maps, 5,000 pins, 2,000 scenes, 4,000 runs (1,000 trials each), 500 routes (500 steps each) and 1,000 discovery changes per pin. The whole validated notebook has an 11.5 MB compact JSON budget so its own full export fits within the 12 MB import limit. These are validation bounds, not performance promises at the maximum size. Small evidence notebooks and separate archived backups are easier to manage.
+Version-one exports and the existing `leonida-field-journal-v1` IndexedDB database are supported. Migration is pure and deterministic: legacy records keep their IDs, text, observations, counts and coordinates; new tags/checklists are empty, repeat goals default to three, pins join the owned Field notes layer and the initial visibility profile preserves notebook fog.
 
-## Merge, replace and missing images
+Opening a legacy notebook does not immediately rewrite its stored source. The first successful version-two save atomically preserves the unmodified old snapshot under `pre-v2`, then writes the upgraded current snapshot. A failed transaction leaves both old current data and migration state untouched. Unknown future schema versions are rejected for import. An existing future-version stored notebook opens a clearly temporary session whose saves cannot overwrite that stored notebook.
 
-Import validates the whole file before saving; malformed JSON, future schemas, invalid fields and missing references are rejected. Unrecognized fields are discarded, and text renders as text. A duplicate import skips identical IDs. A differing record with an existing ID refuses the whole merge, preserving the current notebook. Merge never silently chooses which edited version is correct. Export both versions before using **Replace notebook** to accept one deliberately.
+## Import and export policy
 
-Filtered packets include all required parent references but omit unrelated records and map image bytes. Images omitted from a packet are represented by empty strings while map IDs/revisions remain. Merging a packet without an image into the original retains its image; merging a full backup containing the same revision can restore omitted image bytes. Image dimensions/revision metadata must still agree. The tool cannot infer that two independently supplied maps have the same calibration.
+The whole import is validated before committing. Missing references, duplicate IDs, malformed/out-of-range values, future versions and mismatched envelope/notebook versions are refused. Unrecognized fields are discarded; designated bounded `extensions` objects on pins/layers preserve neutral overlay metadata safely. See [overlay interchange](overlays-and-fog.md).
 
-A replacement imports the provided notebook as the entire current state and resets spoiler visibility to hidden. Missing image bytes stay missing until restored from a matching full backup. The previous current snapshot becomes the local recovery snapshot. Importing or replacing does not upload data anywhere.
+Merge adds new IDs and skips identical records; differing existing records reject the entire merge. Existing local layer visibility/priority takes precedence. Same-ID visibility-profile area histories merge by union, preserving the current fog mode; differing profile names conflict. No import writes to another mod, save or source file.
+
+Replace is an explicit, separately confirmed whole-notebook operation. A full backup includes hidden spoilers, images by default, provenance, all profiles and every record. Filtered exports omit unrelated records/images and start with a fresh fog-preserving visibility profile, so unrelated exploration history is not disclosed. Spoilers follow the current view setting. Journal exports select matching runs; observation exports select matching individual trials; comparison exports select the chosen runs; route/track exports select the current item; template exports contain visible matching templates.
+
+## Local recovery
+
+IndexedDB `snapshots` stores current data, the preceding valid backup, up to five previous snapshots and the optional original legacy copy. Saves use a single read/write transaction and revision checks. Another tab cannot silently overwrite a newer committed notebook. Invalid current data falls back to a valid preceding snapshot with a warning; invalid revision metadata or unreadable backups cause a temporary session while original stored data is retained.
+
+Browse recovery history to deliberately restore a snapshot. Restore validates/migrates the selected data and saves atomically; the previous current notebook becomes recoverable history. The stored recovery bundle is a diagnostic JSON download containing raw current/backup/history/legacy records, including hidden/private data. It is not a normal notebook import envelope.
+
+Recovery history consumes browser storage and is not an external backup. Browser eviction or clearing site data can remove every snapshot. Keep regular full JSON backups outside the browser. Transactions and simulated failures are tested; physical hardware failure and future schema migrations beyond v1→v2 are not claimed.

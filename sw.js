@@ -1,10 +1,13 @@
-const CACHE = "leonida-field-journal-shell-v1";
+const CACHE = "leonida-field-journal-shell-v2";
 const SHELL = [
   "./",
   "./index.html",
   "./src/app.js",
   "./src/model.js",
   "./src/storage.js",
+  "./src/analysis.js",
+  "./src/study-ui.js",
+  "./src/capabilities.js",
   "./src/style.css",
   "./icon.svg",
   "./manifest.webmanifest",
