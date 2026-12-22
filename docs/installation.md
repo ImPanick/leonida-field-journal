@@ -1,0 +1,43 @@
+# Installation and offline use
+
+## Start
+
+1. Extract the source archive into its own folder.
+2. Install Node.js 20 or newer if needed.
+3. Open a terminal in the extracted `leonida-field-journal` folder and run `npm start`.
+4. Open `http://127.0.0.1:4173`. Create a scene or add the explicitly synthetic example notebook.
+
+The app needs no game folder, administrator access, account, API key or runtime package install. No files are written into any other project's folder. The server listens only on the loopback interface by default and serves a small explicit app-shell allowlist. Stop it with Ctrl+C.
+
+To use a different local port:
+
+```sh
+npm start -- --port 4175
+```
+
+Browser storage is scoped to the exact origin. `localhost`, `127.0.0.1`, another port and another browser profile have separate notebooks. Export from the old origin and import at the new origin to move data.
+
+## Offline
+
+No internet connection is needed for normal use. The app contains its own styles, icons and original schematic. User-selected raster maps are stored locally. After the first visit, wait for **Offline app shell ready** in the footer. The cached app can then reload in that browser at the same address when browser networking or the local server is unavailable. Service workers require localhost or HTTPS; opening `index.html` directly with `file://` is unsupported.
+
+The first visit still requires the local server. Browser cache eviction can remove the cached shell; restarting the local server restores it. Browser data eviction can also remove the notebook, so keep JSON backups outside the browser. A browser's optional install-to-device UI may vary; installation as a PWA is not required.
+
+## Update
+
+Download a full backup from **Data & setup** first. Stop the server, replace the source files with the new release, and restart at the same address. Close existing app tabs, then reopen. Shell versions use a service-worker cache version; an updated worker takes over after old tabs close. For development changes using the same shell version, unregister the service worker and remove only its Cache Storage in browser developer tools, then reload. Retain IndexedDB to keep the notebook.
+
+Unknown/future JSON schema versions are rejected without changing the current notebook. This release has only schema version 1 and makes no migration claim for unrelated tools.
+
+## Remove
+
+Stop the server and delete the extracted source folder. User data remains in the browser. To remove it deliberately, export a backup, then clear site storage for this exact local origin in your browser settings; this also removes snapshots and the offline shell. The in-app **Reset notebook** clears current records and images but retains the immediately previous local snapshot for recovery.
+
+## Troubleshooting
+
+- **Address already in use:** stop the other server or choose another port; remember that a different port opens a different notebook.
+- **No records:** check browser profile, host and port before importing a backup.
+- **Another tab saved a newer notebook:** copy unsaved form text elsewhere, then reload the stale tab. Its attempted save was refused to preserve the newer records.
+- **Save failed:** the previous committed snapshot is unchanged. Download a backup, inspect available browser storage and retry after resolving the cause. Very large local images can exhaust storage.
+- **Temporary session:** the browser denied IndexedDB. Work can be exported, but closing the page loses this session. Change browser permissions or import into a normal profile with local storage enabled.
+- **Image absent:** the packet intentionally omitted local image bytes. Coordinates and revision remain. Merge a full backup containing that same revision to restore its image. Adding an image creates a new revision, not a replacement for existing pins.
