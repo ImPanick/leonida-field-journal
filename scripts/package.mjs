@@ -16,7 +16,7 @@ const files = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" })
   .split("\0")
   .filter(Boolean);
 const allowed =
-  /^(game\/|src\/|scripts\/|tests\/|docs\/|\.githooks\/|\.github\/workflows\/|\.gitignore$|\.gitattributes$|index\.html$|icon\.svg$|manifest\.webmanifest$|sw\.js$|package(-lock)?\.json$|README\.md$|LICENSE$)/;
+  /^(assets\/(?:banner|status|runtime|sdk)\.svg$|game\/|src\/|scripts\/|tests\/|docs\/|\.githooks\/|\.github\/workflows\/|\.gitignore$|\.gitattributes$|index\.html$|icon\.svg$|manifest\.webmanifest$|sw\.js$|package(-lock)?\.json$|README\.md$|LICENSE$)/;
 for (const file of files)
   if (!allowed.test(file)) throw new Error(`Unreviewed public path: ${file}`);
 mkdirSync("artifacts", { recursive: true });

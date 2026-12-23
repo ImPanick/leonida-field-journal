@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 
 const git=(...args)=>execFileSync('git',args,{maxBuffer:64*1024*1024});
 const forbidden=/(^|\/)(\.development|node_modules|artifacts|test-results|playwright-report|\.git|\.env(?:\.[^/]*)?)(\/|$)|\.(zip|bundle|patch|sqlite|db|pem|key)$|^game\/.*\/(?:journal[^/]*|export-session|study|overlay)\.json$/i;
-const allowed=/^(game\/|src\/|scripts\/|tests\/|docs\/|\.githooks\/|\.github\/workflows\/|\.gitignore$|\.gitattributes$|index\.html$|icon\.svg$|manifest\.webmanifest$|sw\.js$|package(?:-lock)?\.json$|README\.md$|LICENSE$)/;
+const allowed=/^(assets\/(?:banner|status|runtime|sdk)\.svg$|game\/|src\/|scripts\/|tests\/|docs\/|\.githooks\/|\.github\/workflows\/|\.gitignore$|\.gitattributes$|index\.html$|icon\.svg$|manifest\.webmanifest$|sw\.js$|package(?:-lock)?\.json$|README\.md$|LICENSE$)/;
 const marker=Buffer.from(['PRIVATE','DEVELOPMENT','ONLY'].join('_'));
 const signatures=[
  ['private-key',/-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----/],

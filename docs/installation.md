@@ -1,5 +1,11 @@
 # Installation and offline use
 
+## Download choices
+
+Use the public [source ZIP](https://github.com/ImPanick/leonida-field-journal/archive/refs/heads/main.zip) for installation. No public binary release is currently published. The source includes the original Lua files; no compilation is needed to copy them into the documented mod folder. The browser notebook runs from source with Node.js 20+.
+
+GitHub Actions artifacts are check evidence and packaged source/Lua files, not published releases. Downloading them requires GitHub sign-in, and this workflow retains them for seven days. Do not rely on an expiring artifact URL as an installation link.
+
 ## Gameplay adapter
 
 For the experimental ViceHook 0.16.0 adapter, follow the folder layout, installed-framework prerequisites, controls and removal steps in [the adapter guide](game-adapter.md). The browser and adapter exchange user-selected files. Starting the browser does not install a mod; copying Lua files does not validate game bindings on a particular build.

@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-labelledby="title description">
+  <title id="title">Leonida Field Journal</title>
+  <desc id="description">Repeat the scene. Compare the change. An original coastal grid, exploration route and pocket journal beneath a coral sunset.</desc>
+  <defs>
+    <linearGradient id="night" x2="1" y2="1"><stop stop-color="#0b1428"/><stop offset="1" stop-color="#201b3d"/></linearGradient>
+    <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#ffac88"/><stop offset=".5" stop-color="#ee6b96"/><stop offset="1" stop-color="#9a59c8"/></linearGradient>
+    <linearGradient id="shore" x2="1" y2="1"><stop stop-color="#344662"/><stop offset="1" stop-color="#493463"/></linearGradient>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M36 0H0V36" fill="none" stroke="#71c7cf" stroke-opacity=".13"/></pattern>
+    <clipPath id="sun-disc"><circle cx="1016" cy="112" r="81"/></clipPath>
+  </defs>
+  <style>
+    text{font-family:sans-serif}
+    @media(max-width:600px){.tagline{font-size:36px}.kicker{opacity:0}.art{opacity:.78}}
+  </style>
+  <rect width="1200" height="320" rx="18" fill="url(#night)"/>
+  <g class="art">
+    <circle cx="1016" cy="112" r="81" fill="url(#sun)"/>
+    <g clip-path="url(#sun-disc)" stroke="#201b3d" stroke-width="5">
+      <path d="M929 146H1103M929 159H1103M929 173H1103M929 188H1103"/>
+    </g>
+    <path d="M740 320V257C756 229 793 246 812 221S799 174 823 146S866 159 886 133S877 93 909 72L930 60C900 105 948 131 913 166S863 169 861 209S906 239 881 270L866 320Z" fill="url(#shore)" opacity=".72"/>
+    <path d="M742 257C758 229 793 246 812 221S799 174 823 146S866 159 886 133S877 93 909 72" fill="none" stroke="#5ed5d6" stroke-opacity=".5" stroke-width="2"/>
+    <path d="M710 278C751 253 798 280 824 255S815 222 831 200M853 129C871 108 854 93 878 66" fill="none" stroke="#aa81d4" stroke-opacity=".34" stroke-width="1.5"/>
+    <rect x="660" y="30" width="500" height="258" rx="10" fill="url(#grid)"/>
+    <path d="M660 74V42Q660 30 672 30H704M1116 288H1148Q1160 288 1160 276V244" fill="none" stroke="#69c8d0" stroke-opacity=".32" stroke-width="1.5"/>
+    <path d="M746 263L787 246Q806 237 811 219L822 181Q826 165 844 166L892 169Q920 171 930 145L945 107" fill="none" stroke="#50ddd8" stroke-width="14" opacity=".07"/>
+    <path d="M746 263L787 246Q806 237 811 219L822 181Q826 165 844 166L892 169Q920 171 930 145L945 107" fill="none" stroke="#50ddd8" stroke-width="3" stroke-linecap="round" stroke-dasharray="5 9"/>
+    <g fill="#0b1428" stroke="#50ddd8" stroke-width="3"><circle cx="746" cy="263" r="6"/><circle cx="823" cy="178" r="6"/></g>
+    <path d="M945 78C930 78 923 89 926 101C929 113 945 126 945 126S961 113 964 101C967 89 960 78 945 78Z" fill="#152238" stroke="#ff9889" stroke-width="3"/>
+    <circle cx="945" cy="97" r="6" fill="#ff9889"/>
+    <g transform="translate(1000 145) rotate(9 66 73)">
+      <rect x="7" y="6" width="130" height="145" rx="10" fill="#090f20" opacity=".5"/>
+      <rect width="130" height="145" rx="10" fill="#152438" stroke="#7496ad" stroke-width="2"/>
+      <path d="M17 0V145" stroke="#50ddd8" stroke-width="2"/>
+      <path d="M9 24H24M9 47H24M9 70H24M9 93H24M9 116H24" stroke="#ff9889" stroke-width="3" stroke-linecap="round"/>
+      <path d="M42 27H105M42 39H86M42 105H106M42 117H90" stroke="#9fb9c9" stroke-width="2" stroke-linecap="round" opacity=".65"/>
+      <path d="M45 85L62 69L75 80L100 55M85 55H100V70" fill="none" stroke="#50ddd8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M108 0V24L100 18L92 24V0" fill="#d76b9e"/>
+    </g>
+  </g>
+  <text class="kicker" x="72" y="57" fill="#7bded9" font-size="13" letter-spacing="2.4">FIELD STUDIES / OFFLINE NOTES</text>
+  <text x="68" y="131" fill="#fff1df" font-size="72" font-weight="700" letter-spacing="3">LEONIDA</text>
+  <text x="70" y="200" fill="#fff1df" font-size="60" font-weight="700" letter-spacing="1">FIELD JOURNAL</text>
+  <path d="M72 224H123" stroke="#ff9889" stroke-width="3" stroke-linecap="round"/>
+  <text class="tagline" x="72" y="266" fill="#d3dfeb" font-size="23">Repeat the scene. Compare the change.</text>
+</svg>
