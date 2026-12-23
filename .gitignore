@@ -5,5 +5,15 @@
 /test-results/
 /playwright-report/
 /*.zip
+/*.bundle
+/*.patch
 *.log
 .DS_Store
+
+# Never track the adapter’s installed runtime records.
+/game/**/journal*.json
+/game/**/export-session.json
+/game/**/study.json
+/game/**/overlay.json
+__pycache__/
+*.pyc

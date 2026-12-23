@@ -27,3 +27,17 @@ Personal pins support custom categories, tags, notes and dated discovery changes
 Routes keep ordered/repeated waypoints and per-stop notes. Route visit checkboxes are separate from place discovery. Manual tracks keep revision-bound points; append by clicking or coordinates, undo the last point or reverse the order. Track length is measured in normalized grid units, not real-world distance. There is no road routing, GPS or live player position.
 
 Notebook exploration fog records areas you explicitly note in a visibility profile. Reveal-all changes background visibility only. Neither fog mode changes discoveries, observations, collectible progress or spoiler classifications. See [overlays and fog](overlays-and-fog.md).
+
+
+## Experimental gameplay adapter (0.3)
+
+| Workflow | Browser notebook | ViceHook 0.16 adapter | Evidence |
+| --- | --- | --- | --- |
+| Baseline/candidate procedure | Templates, frozen context, full comparisons | Import/edit context; checklist and timed attempts; latest-role comparison | Lua entry fixture + browser exchange |
+| Pins/routes/discoveries | Schematic/local-image maps and explicit captured-world snapshots | Player XYZ capture, ordered stops, own waypoint, explicit discoveries | Synthetic SDK bindings; no native runtime validation |
+| Tracks | Manual plotting and projected imported tracks | Twice-second maximum movement sampling, bounded points | Fixture timing/limits |
+| Layers | Namespaced read-only imports, provenance/priority | World overlay namespaces, hidden external layers, local priority | Additive/idempotence/conflict fixtures |
+| Fog/spoilers | Per-profile journal background reveal/preserve | Per-profile own grid reveal/preserve | Progress equivalence and persistence fixtures; no game fog override |
+| Portability/recovery | Version-two JSON, migrations, recovery history | Version-one game journal; atomic scoped files/backup; explicit recovery | Synthetic failures + browser real JSON import |
+
+The adapter's native bindings, SDK menu/HUD rendering and exact game-build/coexistence behavior require authorized runtime execution. See [controls and formats](game-adapter.md).

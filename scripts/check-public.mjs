@@ -10,7 +10,7 @@ const paths = execFileSync(
   .split("\0")
   .filter(Boolean);
 const forbidden =
-  /(^|\/)(\.development|node_modules|artifacts|test-results|playwright-report|\.env)(\/|$)|\.(zip|sqlite|db|pem|key)$/i;
+  /(^|\/)(\.development|node_modules|artifacts|test-results|playwright-report|\.env(?:\.[^/]*)?)(\/|$)|\.(zip|bundle|patch|sqlite|db|pem|key)$|^game\/.*\/(?:journal[^/]*|export-session|study|overlay)\.json$/i;
 for (const path of paths) {
   if (forbidden.test(path))
     throw new Error(`Private or generated path cannot be tracked: ${path}`);

@@ -1,63 +1,21 @@
 # Leonida Field Journal
 
-An independent, offline field-study companion for repeatable scene baselines and manual mod QA. Define a protocol, freeze a reference and candidate setup, confirm each attempt's checklist, and compare the observations with their context intact. Personal places, overlays, exploration fog and routes support the experiment.
+## What is it?
 
-**No account, game installation, runtime package download or hosted service is required. No native GTA VI integration, in-game fog removal or Loot Goblin compatibility is claimed.** Original MIT code and abstract schematic artwork only; no Rockstar imagery, game assets, leaked code or unverified community dataset is included.
+An experimental ViceHook field journal with an offline browser notebook for repeatable gameplay studies.
 
-## Run locally
+## What does it do?
 
-Install Node.js 20 or newer, then in this folder:
+Captures personal places and tracks, guides an owned route marker, and records timed baseline/candidate attempts with checklists and observations. The notebook compares runs and keeps maps, discoveries and portable backups.
 
-```sh
-npm start
-```
+## How to use it in the game?
 
-Open **http://127.0.0.1:4173**. There is no `npm install` step to use the app. Keep this browser profile and exact address to return to your notebook. Wait for **Offline app shell ready** before relying on an offline reload. See [installation and updates](docs/installation.md).
+Open **ViceMenu → Lua mods → Leonida Field Journal** and **Confirm offline story session**. **Study setup** sets build, platform and trigger; **QA runs** starts runs and records attempts. **Route and discoveries**, **Start / stop track**, and **Profiles and visibility** manage your field notes. Export the journal to compare it in the browser. [Controls](docs/game-adapter.md).
 
-## What v0.2 adds
+## How to install it?
 
-- Reusable protocol templates, repeat targets, tags and frozen per-trial preflight checklists.
-- Event/severity observations, a browser stopwatch, append-only follow-up notes, search/filter/date controls, scoped JSON and spreadsheet-safe CSV exports.
-- Conclusive pass rates, measured sample counts, median/range/p90/sample deviation, accessible measurement charts/tables and study progress.
-- Custom pin categories and owned layers; an additive namespace/provenance registry for neutral external overlays, read-only source records and explicit conflict refusal.
-- Per-profile notebook exploration fog: preserve noted areas by default, or reveal the background without changing discoveries, collectibles, spoilers or other records.
-- Map-revision-bound manual tracks, ordered routes with independent stop-visit progress, and local raster map support.
-- Validated version-one migration, an unmodified legacy recovery copy, five previous snapshots, future-schema preservation, bounded rendering and improved error handling.
+With ViceHook **0.16.0** and ViceMenu installed for offline play, copy `game/vicehook/scripts/leonida-field-journal` into `scripts/` beside `ViceMenu.asi`. Reload Lua mods. [Installation](docs/installation.md).
 
-Start with **New scene**, **Protocol templates**, or opt into invented examples under **Data & setup**. The field grid is abstract and examples contain no real game facts. Every build label, observation, discovery and explored area is user-entered.
+For the browser notebook, install Node.js 20+, download/extract this source, run `npm start` in its folder, and open **http://127.0.0.1:4173**. No package install is needed. Import `export-session.json` or export `study.json` from **Data & setup**.
 
-## Documentation
-
-- [Feature and workflow guide](docs/features.md)
-- [Notebook configuration and use](docs/user-guide.md)
-- [Installation, updates, offline use and removal](docs/installation.md)
-- [Portable schema, migration and recovery](docs/data-format.md)
-- [Additive overlays, provenance and notebook fog](docs/overlays-and-fog.md)
-- [Compatibility and verification limits](docs/compatibility.md)
-- [Security and privacy design](docs/security.md)
-- [Map/data provenance](docs/provenance.md)
-
-## Development and tests
-
-Production uses native ES modules, IndexedDB, SVG and a service worker, with zero third-party runtime dependencies. The local server uses Node's standard library. Domain and HTTP tests need no package installation:
-
-```sh
-npm test
-```
-
-For browser tests, install the lockfile-pinned development dependency and Chromium:
-
-```sh
-npm ci --ignore-scripts
-npx playwright install chromium
-npm run test:browser
-npm run test:expanded
-```
-
-Use `CHROMIUM_PATH=/path/to/chromium` to test with a locally installed Chromium. Tests start the shipped local server and use temporary isolated profiles. All fixtures are invented. Evidence goes under ignored `test-results/`; synthetic browser success establishes no native game or third-party-mod compatibility.
-
-In a Git checkout, enable the boundary hook with `git config core.hooksPath .githooks`. `npm run check:public` checks tracked paths. `npm run package:public` creates a source ZIP from a clean committed tree; packaging needs Git and `unzip` on PATH. The extracted ZIP can run and test the app without `.git`.
-
-## Ownership and license
-
-Original application code, documentation, tests and abstract schematic: [MIT](LICENSE). User notebooks, external overlay data and local images retain their owners' rights and provenance. Rockstar Games retains full ownership of its assets; none are copied or included here. This independent fan companion is unaffiliated with Rockstar Games or Take-Two Interactive. Their names and trademarks belong to their respective owners.
+To uninstall, export backups, stop the server and remove this mod’s folder/source. Clear the browser’s localhost site data to erase its notebook. [Compatibility and verification](docs/compatibility.md) · [MIT](LICENSE).

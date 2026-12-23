@@ -5,4 +5,10 @@
 /test-results export-ignore
 /playwright-report export-ignore
 *.zip export-ignore
+*.bundle export-ignore
+*.patch export-ignore
 * text=auto
+/game/**/journal*.json export-ignore
+/game/**/export-session.json export-ignore
+/game/**/study.json export-ignore
+/game/**/overlay.json export-ignore

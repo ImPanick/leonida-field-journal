@@ -15,3 +15,12 @@ Browser storage is not encryption or authentication. Anyone with access to the b
 Original code and schematic remain MIT. Rockstar owns its assets, which are not included. No protection bypass, game/runner inspection, leaked code or proprietary interface is used. Runtime and third-party-mod compatibility remain separate evidence gates; no broad conflict-free claim is made.
 
 Failed inline waypoint-note saves retain the typed text in the current UI for copying/retry. Leaving a dirty dialog or pending note triggers the browser's unsaved-work prompt. This protects the current session; it does not make unsaved drafts durable across a browser/device crash. Timestamps require explicit ISO timezones, validate calendar dates and normalize to UTC before date filtering.
+
+
+## Optional Lua adapter
+
+All persistence calls use fixed plain filenames in the SDK's own mod sandbox. No imported path, URL, script, hash or expression is executed; there is no network client, remote update or foreign-mod reader. User files are plaintext and full exports include hidden/private observations. Copy them only to trusted destinations. Namespace/provenance validation records importer claims, not proof of rights or authenticity.
+
+The adapter registers no default global hotkeys, retains only returned marker/listener IDs and never uses global cleanup APIs. Unavailable bindings fail closed. Confirmation of an offline story session is volatile and manual because the selected public contract supplies no verified online detector. Unsupported SDK versions are rejected. Game access consists of documented coordinate/time reads and own map markers; no save/discovery/map assets or game protections are changed. Journal reveal is entirely separate from game fog.
+
+On write failure, in-memory edits remain dirty and previous disk data stays available. Recovery is read-only until explicitly accepted, with rejected primary data retained separately first. Size/count limits bound imports and refuse additions rather than silently evicting evidence. The SDK's actual sandbox, atomic-write implementation and native safety remain dependencies requiring separate runtime validation.

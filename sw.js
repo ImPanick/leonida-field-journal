@@ -1,4 +1,4 @@
-const CACHE = "leonida-field-journal-shell-v2";
+const CACHE = "leonida-field-journal-shell-v3";
 const SHELL = [
   "./",
   "./index.html",
@@ -8,6 +8,7 @@ const SHELL = [
   "./src/analysis.js",
   "./src/study-ui.js",
   "./src/capabilities.js",
+  "./src/game-bridge.js",
   "./src/style.css",
   "./icon.svg",
   "./manifest.webmanifest",

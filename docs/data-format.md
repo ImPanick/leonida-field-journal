@@ -46,3 +46,12 @@ IndexedDB `snapshots` stores current data, the preceding valid backup, up to fiv
 Browse recovery history to deliberately restore a snapshot. Restore validates/migrates the selected data and saves atomically; the previous current notebook becomes recoverable history. The stored recovery bundle is a diagnostic JSON download containing raw current/backup/history/legacy records, including hidden/private data. It is not a normal notebook import envelope.
 
 Recovery history consumes browser storage and is not an external backup. Browser eviction or clearing site data can remove every snapshot. Keep regular full JSON backups outside the browser. Transactions and simulated failures are tested; physical hardware failure and future schema migrations beyond v1→v2 are not claimed.
+
+
+## Gameplay exchange schemas
+
+`leonida-game-study` v1 carries `context` (build/platform/configuration) and `protocol` (id/title/conditions/trigger/expected/repeatTarget/checklist text/spoiler). The browser exports `study.json`; the adapter imports it explicitly without changing old runs.
+
+`leonida-field-journal-game` v1 carries an installation ID/sequence, current context/procedure, namespaced layers and XYZ pins, one ordered route with independent visits, bounded sampled tracks, frozen baseline/candidate sessions/trials and per-profile journal fog. Game/real clock labels remain distinct. The adapter writes `export-session.json`. The browser validates recognized portable records before constructing a new read-only snapshot, explicit projected map and independent IDs. A changed file adds a new snapshot; identical content is idempotent. Existing records are never updated from a game import. Keep original exports for complete XYZ track/visit provenance. No imported file proves actual runtime authenticity.
+
+`leonida-world-overlay` v1 carries `namespace`, `name`, source name/URL/license/revision, spoiler classification and pins with source id/label/XYZ/spoiler. It differs from normalized `leonida-overlay`. External source/pin conflicts refuse the whole import. Foreign layers begin hidden and read-only; local priority/filter settings do not alter source records. Only stored world coordinates can be exported back from the notebook; no automatic schematic/image-to-game projection exists. All exact limits are in [the adapter guide](game-adapter.md).

@@ -5,6 +5,7 @@ import path from "node:path";
 
 process.chdir(fileURLToPath(new URL("../", import.meta.url)));
 await import("./check-public.mjs");
+await import("./audit-public.mjs");
 if (
   execFileSync("git", ["status", "--porcelain", "--untracked-files=all"], {
     encoding: "utf8",
@@ -15,7 +16,7 @@ const files = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" })
   .split("\0")
   .filter(Boolean);
 const allowed =
-  /^(src\/|scripts\/|tests\/|docs\/|\.githooks\/|\.gitignore$|\.gitattributes$|index\.html$|icon\.svg$|manifest\.webmanifest$|sw\.js$|package(-lock)?\.json$|README\.md$|LICENSE$)/;
+  /^(game\/|src\/|scripts\/|tests\/|docs\/|\.githooks\/|\.github\/workflows\/|\.gitignore$|\.gitattributes$|index\.html$|icon\.svg$|manifest\.webmanifest$|sw\.js$|package(-lock)?\.json$|README\.md$|LICENSE$)/;
 for (const file of files)
   if (!allowed.test(file)) throw new Error(`Unreviewed public path: ${file}`);
 mkdirSync("artifacts", { recursive: true });

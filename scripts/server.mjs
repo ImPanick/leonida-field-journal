@@ -14,6 +14,7 @@ const publicPaths = new Set([
   "src/analysis.js",
   "src/study-ui.js",
   "src/capabilities.js",
+  "src/game-bridge.js",
   "src/style.css",
   "sw.js",
   "icon.svg",

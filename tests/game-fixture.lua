@@ -1,0 +1,157 @@
+-- Synthetic documented-SDK host. Executes the shipped main.lua, not a reimplementation.
+local ROOT=(os.getenv("LFJ_MOD_DIR") or "game/vicehook/scripts/leonida-field-journal").."/"
+math.randomseed(1729)
+os.time=function() return 1767225600 end
+os.date=function(_) return "2026-01-01T00:00:00Z" end
+package.path=ROOT.."?.lua;"..package.path
+local core=require("journal_core")
+local count=0
+local function check(ok,why) assert(ok,why); count=count+1 end
+local function fails(fn,why) local ok=pcall(fn); check(not ok,why) end
+local function equals(a,b)
+  if type(a)~=type(b) then return false end; if type(a)~="table" then return a==b end
+  for k,v in pairs(a) do if not equals(v,b[k]) then return false end end
+  for k in pairs(b) do if a[k]==nil then return false end end; return true
+end
+-- Codec fixture stores exact deep copies. Browser tests separately validate real portable JSON.
+-- This intentionally does not claim to test ViceHook's JSON implementation.
+local encoded,serial={},0
+local function host(files)
+  local h={files=files or {},actions={},pages={},frames={},listeners={},unloads={},removed={},markers={[999]="foreign sentinel"},calls={},tick=1000,game=2000,pos={x=100,y=200,z=3},writes=0,nextMarker=10}
+  local function ownFile(name) assert(name:match("^[%w_.-]+$") and not name:find("..",1,true),"Unsafe file") end
+  local v={api=2}
+  function v.version() return "0.16.0" end
+  function v.notify(s) h.message=s end
+  function v.ticks() return h.tick end
+  function v.game_time() if h.noGameClock then return nil end; return h.game end
+  v.json={encode=function(value) serial=serial+1; local token="fixture-json-"..serial; encoded[token]=core.copy(value); return token end,
+    decode=function(raw) return encoded[raw] and core.copy(encoded[raw]) or nil,"Invalid fixture JSON" end}
+  function v.read_file(name) ownFile(name); return h.files[name] end
+  function v.write_file(name,raw) ownFile(name); if h.failWrite then error("Synthetic write failure") end; h.writes=h.writes+1; h.files[name]=raw end
+  function v.native(name,...)
+    h.calls[#h.calls+1]=name; assert(not h.noNative,"Unbound handler")
+    if name=="PLAYER::PLAYER_PED_ID" then return 42 end
+    if name=="ENTITY::GET_ENTITY_COORDS" then return core.copy(h.pos) end
+    error("Undocumented native requested")
+  end
+  function v.page(title)
+    local p={items={}}; h.pages[title]=p
+    function p:action(label,fn) self.items[label]=fn; h.actions[label]=fn end
+    function p:toggle(label,on,fn) self.items[label]=fn; h.actions[label]=fn end
+    function p:choice(label,options,index,fn) self.items[label]=fn; h.actions[label]=fn end
+    function p:info(_) end
+    function p:clear() self.items={} end
+    function p:open() h.open=title end
+    return p
+  end
+  function v.ask_text(title,start,fn) fn(h.answer or start) end
+  function v.marker_add(pos,style) assert(style=="waypoint"); h.markerAttempts=(h.markerAttempts or 0)+1; if h.noMarker then return nil end; h.nextMarker=h.nextMarker+1; h.markers[h.nextMarker]=core.copy(pos); return h.nextMarker end
+  function v.marker_name(id,label) assert(id~=999 and h.markers[id]); h.markerLabel=label end
+  function v.marker_remove(id) assert(id~=999,"Removed foreign marker"); h.removed[#h.removed+1]=id; h.markers[id]=nil end
+  function v.on(name,fn) local id=#h.listeners+1; h.listeners[id]={name=name,fn=fn}; return id end
+  function v.off(id) h.listeners[id]=false end
+  function v.on_frame(fn) h.frames[#h.frames+1]=fn end
+  function v.on_unload(fn) h.unloads[#h.unloads+1]=fn end
+  v.draw={text=function(...) end,rect=function(...) end,line=function(...) end}
+  function h.frame(dt) h.tick=h.tick+dt; h.game=h.game+dt; for _,fn in ipairs(h.frames) do fn() end end
+  function h.event(name,data) for _,l in ipairs(h.listeners) do if l and l.name==name then l.fn(name,data) end end end
+  function h.load() _G.vh=v; local a=dofile(ROOT.."main.lua"); h.adapter=a; return a end
+  h.v=v; return h
+end
+local h=host(); local a=h.load()
+check(a.blocked==nil and a.state.format==core.FORMAT,"Real entry loads fixture")
+h.frame(1000); check(#h.calls==0,"No game reads before offline confirmation")
+fails(function() a.capture("Forbidden") end,"Offline gate blocks capture")
+h.actions["Confirm offline story session"](); h.answer="First stop"; h.actions["Route and discoveries"](); h.actions["Capture stop here"]()
+check(#a.state.pins==1 and #a.state.route.pinIds==1,"Menu capture creates world pin and route")
+h.frame(500); check(#a.markers==1 and h.markers[999],"Only owned route marker allocated")
+check(h.calls[1]=="PLAYER::PLAYER_PED_ID" and h.calls[2]=="ENTITY::GET_ENTITY_COORDS","Only documented coordinate bindings")
+h.actions["Visit target and advance"](); check(#a.state.route.visited==1 and not a.state.pins[1].discovered,"Visits separate from discovery")
+h.actions["Route and discoveries"](); h.actions["Mark discovery: First stop"](); check(a.state.pins[1].discovered,"Explicit discovery action")
+h.actions["Study setup"](); h.answer="Fixture build"; h.actions["Set build"](); h.answer="PC fixture"; h.actions["Set platform"](); h.answer="Reset then trigger event"; h.actions["Set trigger"]()
+a.newRun("baseline","game"); h.actions["QA runs"](); h.actions["Setup checklist"](); h.actions["Reset scene"](true)
+a.beginAttempt(); h.event("wanted_changed",{level=2,private="discard"}); h.game=h.game+1250; a.finishAttempt("pass","Observed as expected")
+local first=a.state.sessions[1]
+check(first.trials[1].elapsedMs==1250 and first.trials[1].checks[1],"Game-clock duration and checklist captured")
+check(first.trials[1].events[1].detail=="level=2" and first.trials[1].events[1].private==nil,"Bounded selected event fields only")
+local frozen=core.copy(first.protocol)
+a.state.protocol.title="Edited later"; check(equals(first.protocol,frozen),"Run protocol frozen")
+a.state.protocol.title=frozen.title
+a.newRun("candidate","real"); a.beginAttempt(); h.tick=h.tick+1000; a.finishAttempt("fail","Regression")
+check(a.state.sessions[2].trials[1].elapsedMs==1000,"Real-clock timing separate")
+h.actions["Compare latest baseline / candidate"](); check(h.open=="Latest run comparison","Comparison page opens through actual menu")
+local stats=core.stats(first); check(stats.count==1 and stats.passRate==1 and stats.medianMs==1250,"Run statistics")
+a.toggleTrack(); h.pos.x=100.5; h.frame(500); check(#a.state.tracks[1].points==1,"Small motion not recorded")
+h.pos.x=105; h.frame(500); check(#a.state.tracks[1].points==2,"Track samples movement")
+h.pos.x=110; h.frame(100); check(#a.state.tracks[1].points==2,"Sampling throttle")
+a.toggleTrack(); a.save()
+local progress=core.copy({a.state.pins,a.state.route,a.state.profiles[1].cells,a.state.sessions})
+a.setFog("reveal"); check(core.profile(a.state).fogMode=="reveal" and equals(progress,{a.state.pins,a.state.route,a.state.profiles[1].cells,a.state.sessions}),"Reveal leaves all evidence and progress equivalent")
+a.addProfile("Second profile"); check(core.profile(a.state).fogMode=="preserve" and #core.profile(a.state).cells==0,"Profile independent fog")
+local h2=host(core.copy(h.files)); local b=h2.load(); check(b.state.activeProfileId==a.state.activeProfileId and not b.confirmed,"Persistence and volatile offline gate")
+check(b.state.profiles[1].fogMode=="reveal" and b.state.pins[1].discovered,"Reveal and discovery persisted independently")
+local overlay={format="leonida-world-overlay",schemaVersion=1,namespace="survey",name="Owned community fixture",source={name="Synthetic source",url="",license="MIT",revision="1"},spoiler=false,pins={{id="one",label="External",position={x=300,y=200,z=3},spoiler=true}}}
+h.files["overlay.json"]=h.v.json.encode(overlay); a.importOverlay(); check(core.layer(a.state,"survey").readOnly and not core.layer(a.state,"survey").visible,"Foreign namespace read-only and opt-in")
+local own=core.copy(a.state.pins[1]); a.importOverlay(); check(#a.state.pins==2 and equals(own,a.state.pins[1]),"Idempotent additive import preserves owned record")
+overlay.pins[1].label="Conflict"; h.files["overlay.json"]=h.v.json.encode(overlay)
+local before=core.copy(a.state); fails(a.importOverlay,"Conflict refused"); check(equals(before,a.state),"Whole conflicting import atomic")
+check(not core.visible(a.state,a.state.pins[2]),"Hidden spoiler cannot leak through layer")
+a.setLayer("survey",true,10); check(not core.visible(a.state,a.state.pins[2]),"Layer priority never reveals spoilers")
+local study={format="leonida-game-study",schemaVersion=1,protocol=core.copy(a.state.protocol),context=core.copy(a.state.context)}
+study.protocol.title="Imported procedure"; h.files["study.json"]=h.v.json.encode(study); a.importStudy()
+check(a.state.protocol.title==study.protocol.title and equals(a.state.sessions[1].protocol,frozen),"Study import does not rewrite old evidence")
+h.failWrite=true; local disk=h.files["journal.json"]; a.capture("Unsaved")
+check(a.dirty and #a.state.pins==3 and disk==h.files["journal.json"],"Write fault retains memory and old disk")
+h.failWrite=false; check(a.save() and not a.dirty,"Save retry succeeds")
+a.export(); check(h.v.json.decode(h.files["export-session.json"]).format==core.FORMAT,"Portable journal export")
+local broken=core.copy(h.files); broken["journal.json"]="corrupt-primary"
+local hr=host(broken); local ar=hr.load(); check(ar.recovery and broken["journal.json"]=="corrupt-primary","Corrupt primary preserved and backup used")
+local writes=hr.writes; ar.save(); check(hr.writes==writes,"Recovery blocks automatic writes")
+ar.acceptRecovery(); check(not ar.recovery and hr.files["journal-rejected.json"]=="corrupt-primary","Explicit recovery preserves rejected input")
+local hf=host({["journal.json"]="corrupt",["journal-backup.json"]="also-corrupt"}); local af=hf.load()
+check(af.recovery and #af.state.pins==0 and hf.files["journal.json"]=="corrupt","Double corruption never overwrites input")
+local hu=host(); hu.v.version=function() return "0.17.0" end; local au=hu.load(); check(au.blocked and #hu.calls==0 and #hu.frames==0,"Unverified SDK versions fail closed")
+local hm=host();local am=hm.load();am.confirmed=true;hm.noMarker=true;am.capture("Unavailable marker",true);hm.frame(500);hm.frame(500)
+check(hm.markerAttempts==1 and #am.markers==0,"Unavailable marker attempts stop without notification storm")
+hm.noMarker=false;hm.actions["Retry owned route marker"]();hm.frame(500);check(#am.markers==1 and hm.markers[999],"Explicit marker retry allocates only owned marker")
+hm.actions["Pause all game reads and markers"]();local calls=#hm.calls;hm.frame(500);check(#hm.calls==calls and #am.markers==0,"Pause releases marker and stops reads")
+local hg=host();local ag=hg.load();ag.confirmed=true;fails(function() ag.newRun("baseline","game") end,"Build/platform/procedure placeholders cannot become evidence")
+local hread=host();hread.v.read_file=function() error("Synthetic read failure") end;local aread=hread.load();check(aread.blocked and hread.writes==0,"Read failure never creates a replacement journal")
+local hmenu=host();hmenu.v.page=nil;local amenu=hmenu.load();hmenu.frame(500);check(not amenu.confirmed and #hmenu.calls==0 and next(hmenu.actions)==nil,"Menu-less host cannot enable game access")
+local hn=host(); local an=hn.load(); an.confirmed=true; hn.noNative=true
+fails(function() an.capture("Missing native") end,"Unbound native fails closed"); check(#an.state.pins==0,"No fabricated zero coordinate")
+hn.noNative=false; hn.pos.x=0/0; fails(function() an.capture("NaN") end,"Nonfinite position rejected")
+hn.pos.x=100; an.state.context=core.copy(a.state.context); an.state.protocol=core.copy(a.state.protocol); an.newRun("baseline","game"); an.beginAttempt(); hn.game=1; fails(function() an.finishAttempt("pass") end,"Clock reversal rejected"); check(#an.state.sessions[1].trials==0,"No negative timing evidence")
+an.running=nil; hn.noGameClock=true; fails(function() an.newRun("candidate","game") end,"Missing game clock not silently real time")
+local sparse=core.copy(a.state); sparse.pins[5]=sparse.pins[1]; fails(function() core.validate(sparse) end,"Sparse data rejected")
+local future=core.copy(a.state); future.schemaVersion=2; fails(function() core.validate(future) end,"Future schema rejected")
+local invalid=core.copy(a.state); invalid.pins[1].position.x=math.huge; fails(function() core.validate(invalid) end,"Infinite coordinates rejected")
+for i=1,100 do h.event("player_died",{}) end
+a.shutdown(); check(h.markers[999] and #a.markers==0,"Unload preserves foreign marker sentinel")
+check(next(a.eventIds)==nil and a.closed,"Owned event callbacks released")
+local prior=#h.calls; h.frame(500); check(#h.calls==prior,"No reads after unload")
+if os.getenv("LFJ_GAME_BENCH")=="1" then
+  local hb=host();local ab=hb.load();ab.confirmed=true;ab.state.context=core.copy(a.state.context);ab.state.protocol=core.copy(a.state.protocol)
+  for i=1,200 do core.addPin(ab.state,"Benchmark pin "..i,{x=i*10,y=i*3,z=0},false) end
+  ab.newRun("baseline","game")
+  local trial=core.copy(first.trials[1]);for i=1,250 do local t=core.copy(trial);t.id=core.nextId(ab.state);ab.state.sessions[1].trials[i]=t end
+  ab.state=core.validate(ab.state);ab.toggleTrack()
+  local started=os.clock();for i=1,120 do hb.pos.x=hb.pos.x+3;hb.frame(500) end
+  print(string.format('Synthetic Lua workload: 200 pins, 250 trials, 120 moved samples in %.3f CPU seconds; no frame-rate/game-runtime claim.',os.clock()-started))
+end
+-- Original fixture-only encoder produces a real JSON interoperability artifact.
+local function json(v)
+  if type(v)=="string" then return '"'..v:gsub('[%z\1-\31\\"]',function(c) return string.format("\\u%04x",string.byte(c)) end)..'"' end
+  if type(v)=="number" or type(v)=="boolean" then return tostring(v) end
+  if type(v)=="table" then
+    local out={}; local isArray=true; for k in pairs(v) do if type(k)~="number" then isArray=false end end
+    if isArray then for _,x in ipairs(v) do out[#out+1]=json(x) end; return "["..table.concat(out,",").."]" end
+    local keys={}; for k in pairs(v) do keys[#keys+1]=k end; table.sort(keys)
+    for _,k in ipairs(keys) do out[#out+1]=json(k)..":"..json(v[k]) end
+    return "{"..table.concat(out,",").."}"
+  end
+  error("Unsupported fixture JSON value")
+end
+local output=os.getenv("LFJ_GAME_OUTPUT")
+if output then local f=assert(io.open(output,"w")); f:write(json(h.v.json.decode(h.files["export-session.json"])).."\n"); f:close() end
+print("ViceHook 0.16 API fixture: "..count.." assertions passed through shipped main.lua; no native game runtime tested.")

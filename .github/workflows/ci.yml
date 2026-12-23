@@ -1,0 +1,104 @@
+name: Journal checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: journal-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NPM_CONFIG_UPDATE_NOTIFIER: 'false'
+  CI: 'true'
+
+jobs:
+  offline:
+    name: Offline Node ${{ matrix.node }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['20', '24']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Install the Lua 5.4 test interpreter
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends lua5.4
+      - name: Audit complete history and public boundary
+        run: |
+          npm run audit:public
+          npm run check:public
+      - name: Run deterministic domain and HTTP tests without installing packages
+        run: npm test
+
+  browser-and-package:
+    name: Browser, package and lifecycle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install the Lua 5.4 test interpreter
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends lua5.4
+      - name: Compile and test the original Lua package through a clean extract
+        run: |
+          npm run test:game
+          npm run test:game-package
+      - name: Install lockfile-pinned browser driver without package scripts
+        run: npm ci --ignore-scripts
+      - name: Install the matching Chromium and Linux libraries
+        run: npx --no-install playwright install --with-deps chromium
+      - name: Regression browser workflows
+        env:
+          LFJ_EVIDENCE_DIR: test-results/regression
+        run: npm run test:browser
+      - name: Expanded workflows, offline persistence and mobile viewport
+        env:
+          LFJ_EVIDENCE_DIR: test-results/expanded
+        run: npm run test:expanded
+      - name: Gameplay capture exchange, offline persistence and mobile viewport
+        env:
+          LFJ_EVIDENCE_DIR: test-results/game-browser
+        run: npm run test:game-browser
+      - name: Package a clean public source tree
+        run: npm run package:public
+      - name: Test clean extraction, removal and historical upgrade
+        env:
+          LFJ_EVIDENCE_DIR: test-results/lifecycle
+          LFJ_LEGACY_REF: f973160b0919c5df8390587996a7222949bb58fa
+        run: npm run test:lifecycle
+      - name: Retain explicit test results and public source archive
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: journal-check-evidence
+          path: |
+            test-results/
+            artifacts/Leonida_Field_Journal_v*_Public_Source.zip
+            artifacts/Leonida_Field_Journal_v*_ViceHook_Lua.zip
+            artifacts/game-manifest.json
+            artifacts/public-manifest.json
+          if-no-files-found: warn
+          retention-days: 7

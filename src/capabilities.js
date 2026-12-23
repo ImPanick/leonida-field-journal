@@ -1,7 +1,15 @@
-/** Future adapter contract only. This standalone release never accesses a game. */
+/** Browser and adapter evidence are deliberately separate. */
 export const runtimeCapabilities = Object.freeze({
   version: 1,
   nativeIntegration: false,
+  gameplayAdapter: Object.freeze({
+    implemented: true,
+    target: "ViceHook 0.16.0 / Lua API 2",
+    entryPoint: "game/vicehook/scripts/leonida-field-journal/main.lua",
+    runtimeValidated: false,
+    documentedFeatures: Object.freeze(["player-position reads", "owned route marker", "bounded tracks", "timed QA runs", "own journal grid"]),
+    evidence: "Documented API fixtures; no native game runtime validation",
+  }),
   fogOverride: Object.freeze({
     available: false,
     optInRequired: true,

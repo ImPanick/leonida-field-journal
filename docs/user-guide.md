@@ -53,3 +53,8 @@ Saved settings include spoiler visibility, layer display preferences and all vis
 Download full JSON backups regularly. Imports show a preview and offer additive merge or separately confirmed replacement. Conflicting records refuse the entire merge. Recovery history contains up to five preceding snapshots and, after an upgrade, the original version-one snapshot. Restoring is explicit and atomic. **Stored recovery bundle** downloads raw diagnostic snapshots, including private/hidden records, and is not a normal import file.
 
 Tab/Shift+Tab navigate actions, Enter/Space activate them, and Escape closes dialogs. Coordinate inputs and route buttons work without a pointer. The skip link reaches the notebook. The map marker list is the keyboard alternative to overlapping spatial pins. There are no global single-letter shortcuts; reduced-motion preferences are respected.
+
+
+## Gameplay field-study exchange
+
+The optional [ViceHook adapter](game-adapter.md) records timed attempts and world positions in an offline session. In **Data & setup**, export a visible scene as `study.json`; import that procedure from the mod's **Study setup**. Bring its `export-session.json` back through **Import JSON**, then merge the new read-only snapshot and compare its runs. Game and real clock labels remain in notes/tags. The import creates its own abstract captured-world grid; it never relocates your existing map pins. Exported captured-world pins retain XYZ and can form a namespaced world overlay. Schematic pins have no inferred game coordinates. Keep source exports as complete evidence and back up before updating/removing the mod.

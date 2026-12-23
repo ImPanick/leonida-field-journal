@@ -13,3 +13,6 @@ Local raster maps are chosen by the user and kept in browser storage. No image i
 Before incorporating any future community file, record its immutable upstream revision/path, author/contribution history, original source, exact license and redistribution basis. Check for game-derived or third-party material and exclusions, keep appropriate attribution/license text and change notices, and include only the verified files in a separate opt-in data package. A CC BY claim or public URL alone does not grant rights to unrelated underlying assets.
 
 Original application code and documentation remain MIT. Optional third-party data would retain its own license; no blanket relicensing is implied.
+
+
+The original Lua adapter was authored against the public ViceHook v0.16.0 documentation pinned to commit `b0992801087c635fb814ad86db1603e0095e791e`. [API reference](https://github.com/0x000NULL/vicehook/blob/b0992801087c635fb814ad86db1603e0095e791e/docs/lua-api.md). SDK source, binaries, headers and third-party native database are not redistributed. Function names reference the documented public API. The independently authored code remains MIT, attributed to ImPanick. Rockstar owns its assets/trademarks; this project copies none.
