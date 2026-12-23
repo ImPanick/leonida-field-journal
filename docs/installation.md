@@ -29,7 +29,7 @@ The first visit still requires the local server. Browser cache eviction can remo
 
 ## Update
 
-Download a full backup from **Data & setup** first. Stop the server, replace the source files with the new release, and restart at the same address. Close existing app tabs, then reopen. Shell versions use a service-worker cache version; an updated worker takes over after old tabs close. For development changes using the same shell version, unregister the service worker and remove only its Cache Storage in browser developer tools, then reload. Retain IndexedDB to keep the notebook.
+Download a full backup from **Data & setup** first. Stop the server, replace the source files with the new release, and restart at the same address. Visit the app online to let the browser fetch its update, then close every journal tab while keeping the browser open before reopening the app. Shell versions use a service-worker cache version; an installed worker activates after old app tabs close. Immediately quitting the browser can interrupt that activation and reopen an older shell; repeat the tab-close/reopen sequence if the footer still shows the old version. For development changes using the same shell version, unregister the service worker and remove only its Cache Storage in browser developer tools, then reload. Retain IndexedDB to keep the notebook.
 
 This release migrates its own schema-one notebooks to schema two. The first successful new save preserves the original legacy snapshot. Unknown future schemas are preserved and cannot be overwritten by an older app session. Unrelated tools use the explicit neutral overlay format, not speculative format conversion.
 

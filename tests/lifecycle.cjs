@@ -20,6 +20,13 @@ const assert = require('node:assert/strict');
   let server, context, page;
   const extract = file => execFileSync('unzip', ['-q', file, '-d', scratch]);
   const step = async (name, fn) => { await fn(); report.scenarios.push({ name, passed: true }); console.log(`PASS ${name}`); };
+  const waitFor = async (predicate, message) => {
+    const deadline = Date.now() + 15000;
+    while (!predicate()) {
+      assert(Date.now() < deadline, message);
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+  };
   const start = async () => {
     server = spawn(process.execPath, ['scripts/serve.mjs', '--port', new URL(base).port], { cwd: project, stdio: 'ignore' });
     let ready = false;
@@ -78,8 +85,31 @@ const assert = require('node:assert/strict');
       });
       await step('Historical install upgrades its offline shell without rewriting stored v1 data on open', async () => {
         await fs.rm(project, { recursive: true, force: true }); extract(archive); await start(); await launch();
+        // Keep the browser alive while its last old app client closes. Killing
+        // the process with a waiting worker can interrupt activation and reopen
+        // the old shell on Chromium versions used by CI.
+        const observer = await context.newPage();
+        const cdp = await context.newCDPSession(observer), versions = new Map();
+        cdp.on('ServiceWorker.workerVersionUpdated', ({ versions: updates }) => {
+          for (const update of updates) if (update.scriptURL === `${base}/sw.js`) versions.set(update.versionId, update);
+        });
+        await cdp.send('ServiceWorker.enable');
         await page.evaluate(async () => { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); });
-        await page.waitForFunction(async () => { const reg = await navigator.serviceWorker.getRegistration(); return reg?.waiting?.state === 'installed' || document.querySelector('.sidebar-footer').textContent.includes('v0.3.0'); });
+        await page.waitForFunction(async currentVersion => { const reg = await navigator.serviceWorker.getRegistration(); return reg?.waiting?.state === 'installed' || document.querySelector('.sidebar-footer').textContent.includes(`v${currentVersion}`); }, version);
+        const waiting = await page.evaluate(async () => Boolean((await navigator.serviceWorker.getRegistration())?.waiting));
+        let target;
+        if (waiting) {
+          await waitFor(() => [...versions.values()].some(v => v.status === 'installed'), 'Installed upgrade worker must be observable');
+          target = [...versions.values()].find(v => v.status === 'installed').versionId;
+        }
+        await page.close();
+        if (target) await waitFor(() => versions.get(target)?.status === 'activated', 'Upgrade must activate after all old app clients close');
+        report.historicalWorkerActivation = { waitedForInstalledWorker: waiting, activated: target ? versions.get(target).status === 'activated' : true, registrationPreserved: true, cacheOrDataCleared: false };
+        await cdp.detach();
+        page = await context.newPage(); await page.goto(base);
+        await page.getByText('Version-one notebook loaded safely.', { exact: false }).waitFor();
+        assert.deepEqual((await raw('current')).notebook, old);
+        await observer.close();
         await context.close(); context = null; await launch(); await page.getByText('Version-one notebook loaded safely.', { exact: false }).waitFor(); assert.deepEqual((await raw('current')).notebook, old);
       });
       await step('First upgraded save atomically preserves the original legacy copy and scene identity', async () => {
