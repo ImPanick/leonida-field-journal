@@ -1,4 +1,4 @@
-const CACHE = "leonida-field-journal-shell-v4";
+const CACHE = "leonida-field-journal-shell-v4-focus";
 const SHELL = [
   "./",
   "./index.html",

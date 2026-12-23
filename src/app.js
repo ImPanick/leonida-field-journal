@@ -57,6 +57,7 @@ let store,
   pendingImport = null;
 let saveQueue = Promise.resolve();
 let dialogBaseline = "";
+let dialogReturnFocus = null;
 let ui = {
   view: "journal",
   sceneId: "",
@@ -441,6 +442,10 @@ function dataView() {
 
 function openDialog(title, body, submit = null) {
   const dialog = $("#editor");
+  if (!dialog.open) {
+    const node=document.activeElement;
+    dialogReturnFocus={node,id:node?.id,action:node?.dataset?.action,recordId:node?.dataset?.id,view:node?.dataset?.view};
+  }
   $("#dialog-content").innerHTML =
     `<div class="dialog-head"><h2 id="dialog-title">${esc(title)}</h2><button class="quiet icon" data-action="close-dialog" aria-label="Close dialog">×</button></div><div class="dialog-body">${body}</div>`;
   const form = dialog.querySelector("form");
@@ -466,6 +471,15 @@ function openDialog(title, body, submit = null) {
   );
   if (input) input.focus();
 }
+$("#editor").addEventListener("close", () => {
+  if ($("#editor").open) return;
+  const previous=dialogReturnFocus; dialogReturnFocus=null;
+  const target=previous?.node?.isConnected ? previous.node
+    : previous?.id ? document.getElementById(previous.id)
+    : previous?.action ? [...document.querySelectorAll("[data-action]")].find(node=>node.dataset.action===previous.action&&node.dataset.id===previous.recordId&&node.dataset.view===previous.view)
+    : null;
+  (target||$("#main")).focus({preventScroll:true});
+});
 function field(
   label,
   name,

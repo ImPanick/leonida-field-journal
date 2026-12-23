@@ -704,8 +704,15 @@ const { chromium } = require("playwright");
         await page.keyboard.press("Enter");
         await field("title").fill("Temporary draft");
         assert((await page.locator("#editor").boundingBox()).width <= 390);
+        // A completed save can rerender the page while a modal is open. The
+        // equivalent replacement button must regain focus even if its old node is gone.
+        await page.evaluate(() => {
+          const opener=document.querySelector('[data-action="new-scene"]');
+          opener.replaceWith(opener.cloneNode(true));
+        });
         await page.keyboard.press("Escape");
         await closed();
+        await page.waitForFunction(() => document.activeElement?.dataset.action === "new-scene");
         assert.equal(
           await page.evaluate(() => document.activeElement?.dataset.action),
           "new-scene",
