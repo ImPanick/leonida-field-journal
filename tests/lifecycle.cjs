@@ -22,7 +22,7 @@ const assert = require('node:assert/strict');
   const step = async (name, fn) => { await fn(); report.scenarios.push({ name, passed: true }); console.log(`PASS ${name}`); };
   const waitFor = async (predicate, message) => {
     const deadline = Date.now() + 15000;
-    while (!predicate()) {
+    while (!(await predicate())) {
       assert(Date.now() < deadline, message);
       await new Promise(resolve => setTimeout(resolve, 50));
     }
@@ -95,8 +95,19 @@ const assert = require('node:assert/strict');
         });
         await cdp.send('ServiceWorker.enable');
         await page.evaluate(async () => { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); });
-        await page.waitForFunction(async currentVersion => { const reg = await navigator.serviceWorker.getRegistration(); return reg?.waiting?.state === 'installed' || document.querySelector('.sidebar-footer').textContent.includes(`v${currentVersion}`); }, version);
-        const waiting = await page.evaluate(async () => Boolean((await navigator.serviceWorker.getRegistration())?.waiting));
+        let readiness;
+        await waitFor(async () => {
+          readiness = await page.evaluate(async currentVersion => {
+            const reg = await navigator.serviceWorker.getRegistration();
+            const waiting = reg?.waiting?.state === 'installed';
+            // Verify the controlling worker's response, not a document that
+            // could have arrived from the network before control was claimed.
+            const servedNewShell = Boolean(navigator.serviceWorker.controller) && (await (await fetch('./index.html')).text()).includes(`v${currentVersion}`);
+            return {waiting, servedNewShell};
+          }, version);
+          return readiness.waiting || readiness.servedNewShell;
+        }, 'Updated shell must be installed or delivered by the controlling worker');
+        const waiting = readiness.waiting;
         let target;
         if (waiting) {
           await waitFor(() => [...versions.values()].some(v => v.status === 'installed'), 'Installed upgrade worker must be observable');
@@ -104,9 +115,9 @@ const assert = require('node:assert/strict');
         }
         await page.close();
         if (target) await waitFor(() => versions.get(target)?.status === 'activated', 'Upgrade must activate after all old app clients close');
-        report.historicalWorkerActivation = { waitedForInstalledWorker: waiting, activated: target ? versions.get(target).status === 'activated' : true, registrationPreserved: true, cacheOrDataCleared: false };
+        report.historicalWorkerActivation = { waitedForInstalledWorker: waiting, verifiedControlledResponse: readiness.servedNewShell, activated: target ? versions.get(target).status === 'activated' : true, registrationPreserved: true, cacheOrDataCleared: false };
         await cdp.detach();
-        page = await context.newPage(); await page.goto(base);
+        page = await context.newPage(); page.setDefaultTimeout(15000); await page.goto(base);
         await page.getByText('Version-one notebook loaded safely.', { exact: false }).waitFor();
         assert.deepEqual((await raw('current')).notebook, old);
         await observer.close();
