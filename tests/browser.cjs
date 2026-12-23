@@ -684,10 +684,14 @@ const { chromium } = require("playwright");
           ),
         );
         // A successful new save replaces the invalid current payload while preserving the good backup.
+        const recoveredPinId=await page.locator("[data-discover]").first().getAttribute("data-discover");
         await page.locator("[data-discover]").first().check();
-        await page.waitForFunction(
-          () => document.querySelector("[data-discover]")?.checked === true,
-        );
+        const saveDeadline=Date.now()+12000;
+        while (!(await getData())?.pins?.find(pin=>pin.id===recoveredPinId)?.discovered) {
+          assert(Date.now()<saveDeadline,"Recovered discovery must reach the stored snapshot");
+          await new Promise(resolve=>setTimeout(resolve,25));
+        }
+        await page.waitForFunction(()=>document.querySelector("#save-status")?.textContent.includes("Saved in this browser"));
         assert.equal((await getData()).pins.length, backup.pins.length);
       },
     );
