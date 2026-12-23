@@ -7,7 +7,7 @@ export const runtimeCapabilities = Object.freeze({
     target: "ViceHook 0.16.0 / Lua API 2",
     entryPoint: "game/vicehook/scripts/leonida-field-journal/main.lua",
     runtimeValidated: false,
-    documentedFeatures: Object.freeze(["player-position reads", "owned route marker", "bounded tracks", "timed QA runs", "own journal grid"]),
+    documentedFeatures: Object.freeze(["player-position reads", "owned route marker", "bounded tracks", "timed QA runs", "frozen event probes", "SDK delivery monitor", "own journal grid"]),
     evidence: "Documented API fixtures; no native game runtime validation",
   }),
   fogOverride: Object.freeze({

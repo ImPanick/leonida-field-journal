@@ -2,12 +2,13 @@
 -- All game reads and mod-owned markers are behind an explicit per-load offline gate.
 local core = require("journal_core")
 local M = {}
-local EVENTS={"player_spawned","player_died","entered_vehicle","left_vehicle","wanted_changed","mission_started","mission_ended"}
+local EVENTS=core.EVENTS
 local function utc() return os.date("!%Y-%m-%dT%H:%M:%SZ") end
 function M.start(vh)
-  local a={state=nil,confirmed=false,dirty=false,recovery=false,status="Starting",markers={},eventIds={},running=nil,activeSession=nil,trackId=nil,closed=false,lastSample=-1000,position=nil,checks={},hud=true,map=true}
-  local page, runsPage, checksPage, routePage, layersPage, profilesPage, protocolPage, resultsPage, lastDisk, corruptDisk
+  local a={state=nil,confirmed=false,dirty=false,recovery=false,status="Starting",markers={},eventIds={},subscribed={},eventMonitor={},running=nil,activeSession=nil,trackId=nil,closed=false,lastSample=-1000,position=nil,checks={},hud=true,map=true}
+  local page, runsPage, checksPage, routePage, layersPage, profilesPage, protocolPage, resultsPage, probePage, monitorPage, lastDisk, corruptDisk, legacyRaw
   local function has(name) return type(vh[name])=="function" end
+  local function ownedId(value) return type(value)=="number" and value>=0 and value<=9007199254740991 and value%1==0 end
   local function tell(message) a.status=message; if has("notify") then pcall(vh.notify,message) end end
   local function guard(fn)
     return function(...) local ok,result=pcall(fn,...); if not ok then tell("Field Journal: "..tostring(result):sub(1,180)) end; return ok,result end
@@ -20,6 +21,14 @@ function M.start(vh)
     if a.recovery then tell("Recovery pending: export and review before accepting the recovered journal"); return false end
     local ok,why=pcall(function()
       local valid=core.validate(a.state); local raw=vh.json.encode(valid)
+      if legacyRaw then
+        local previous=vh.read_file("journal-pre-v2.json")
+        if previous then
+          local original=vh.json.decode(previous)
+          assert(type(original)=="table" and original.schemaVersion==1 and original.installationId==valid.installationId,"Existing legacy recovery file belongs to different data; preserve and review it first")
+        else vh.write_file("journal-pre-v2.json",legacyRaw) end
+        legacyRaw=nil
+      end
       if lastDisk then vh.write_file("journal-backup.json",lastDisk) end
       vh.write_file("journal.json",raw); lastDisk=raw; a.dirty=false
     end)
@@ -37,8 +46,9 @@ function M.start(vh)
   local function load()
     local ok,raw=pcall(vh.read_file,"journal.json"); assert(ok,"Journal read failed; files left untouched")
     if raw then
-      local valid,state=pcall(function() return core.validate(parse(raw)) end)
-      if valid then a.state=state; lastDisk=raw; return end
+      local decoded
+      local valid,state=pcall(function() decoded=parse(raw); return core.validate(decoded) end)
+      if valid then a.state=state; lastDisk=raw; if decoded.schemaVersion==1 then legacyRaw=raw end; return end
       corruptDisk=raw
       local backupOK,backup=pcall(vh.read_file,"journal-backup.json")
       local recovered,recoveryState=pcall(function() assert(backupOK); return core.validate(parse(backup)) end)
@@ -82,19 +92,32 @@ function M.start(vh)
     a.requireOffline(); assert(not a.running,"An attempt is already running")
     local s=session(); assert(#s.trials<core.LIMITS.trials,"Trial limit reached")
     local checks={}; for i in ipairs(s.protocol.checklist) do checks[i]=a.checks[i] or false end
-    a.running={start=clock(s.clock),clock=s.clock,events={},checks=checks,note="",position=nil}
+    a.running={start=clock(s.clock),clock=s.clock,events={},eventsDropped=0,checks=checks,note="",position=nil}
     local ok,pos=pcall(a.playerPosition); if ok then a.running.position=pos end
     tell("Attempt started ("..s.clock.." clock)")
   end
-  function a.finishAttempt(outcome,note)
+  function a.armProbe()
+    local s=session(); local probe=core.probe(s.protocol.probe)
+    assert(probe.enabled,"Enable an event probe in Study setup, then start a new frozen run")
+    assert(a.subscribed[probe.event],"Selected SDK event subscription unavailable")
+    if probe.requireChecklist then for i in ipairs(s.protocol.checklist) do assert(a.checks[i],"Complete the frozen setup checklist before arming each probe") end end
+    a.beginAttempt(); a.running.probe=probe
+    tell("Armed SDK event probe: "..probe.mode.." "..probe.event.." within "..probe.windowMs/1000 .." s")
+  end
+  function a.finishAttempt(outcome,note,terminal)
     a.requireOffline(); assert(a.running,"No running attempt")
-    local r=a.running; local elapsed=clock(r.clock)-r.start
+    local r=a.running; local elapsed=(terminal and terminal.at or clock(r.clock))-r.start
     assert(elapsed>=0 and elapsed<=86400000,"Clock reset or attempt exceeds 24 hours; cancel and retry")
     change(function(n)
       local s; for _,x in ipairs(n.sessions) do if x.id==a.activeSession then s=x end end; assert(s,"Run missing")
-      s.trials[#s.trials+1]={id=core.nextId(n),outcome=outcome,elapsedMs=elapsed,note=note or r.note,checks=core.copy(r.checks),events=core.copy(r.events),position=r.position,at=utc()}
+      local automation=r.probe and {probe=core.copy(r.probe),reason=terminal and terminal.reason or "manual-override",matched=terminal and terminal.matched or false} or nil
+      local detail=note or r.note
+      if r.probe then detail=(detail~="" and detail.."\n" or "").."SDK event probe: "..r.probe.mode.." "..r.probe.event.."; "..(automation.reason)..". Event delivery is not proof of underlying game state." end
+      s.trials[#s.trials+1]={id=core.nextId(n),outcome=outcome,elapsedMs=elapsed,note=detail,checks=core.copy(r.checks),events=core.copy(r.events),eventsDropped=r.eventsDropped,automation=automation,position=r.position,at=utc()}
     end)
-    a.running=nil; tell("Attempt recorded: "..outcome.." ("..string.format("%.2f",elapsed/1000).." s)")
+    a.running=nil
+    if r.probe and r.probe.requireChecklist then for i in ipairs(a.checks) do a.checks[i]=false end end
+    tell("Attempt recorded: "..outcome.." ("..string.format("%.2f",elapsed/1000).." s)")
   end
   function a.toggleTrack()
     a.requireOffline()
@@ -181,9 +204,32 @@ function M.start(vh)
     protocolPage:choice("Repeat target",{"1","3","5","10","20"},({[1]=1,[3]=2,[5]=3,[10]=4,[20]=5})[a.state.protocol.repeatTarget] or 2,guard(function(i) change(function(n) n.protocol.repeatTarget=({1,3,5,10,20})[i] end) end))
     protocolPage:toggle("Protocol contains spoilers",a.state.protocol.spoiler,guard(function(on) change(function(n) n.protocol.spoiler=on end) end))
     action(protocolPage,"Import study.json",a.importStudy)
+    action(protocolPage,"Configure event probe",function() a.refreshProbe(); probePage:open() end)
+  end
+  function a.refreshProbe()
+    probePage:clear(); local p=core.probe(a.state.protocol.probe)
+    probePage:info("Configured window: "..p.windowMs.." ms; wanted minimum: "..(p.minWantedLevel<0 and "any" or p.minWantedLevel))
+    probePage:toggle("Enable event probe for future runs",p.enabled,guard(function(on) change(function(n) n.protocol.probe.enabled=on end) end))
+    local index=1; for i,event in ipairs(EVENTS) do if event==p.event then index=i end end
+    probePage:choice("Delivered SDK event",EVENTS,index,guard(function(i) change(function(n) n.protocol.probe.event=EVENTS[i] end) end))
+    probePage:choice("Expectation",{"Expect event within window","Avoid event throughout window"},p.mode=="avoid" and 2 or 1,guard(function(i) change(function(n) n.protocol.probe.mode=i==2 and "avoid" or "expect" end) end))
+    local windows={5000,15000,30000,60000,120000,300000}; index=3; for i,ms in ipairs(windows) do if ms==p.windowMs then index=i end end
+    probePage:choice("Window",{"5 s","15 s","30 s","60 s","120 s","300 s"},index,guard(function(i) change(function(n) n.protocol.probe.windowMs=windows[i] end) end))
+    probePage:toggle("Require checklist every probe",p.requireChecklist,guard(function(on) change(function(n) n.protocol.probe.requireChecklist=on end) end))
+    probePage:choice("Wanted event minimum",{"Any valid level","0","1","2","3","4","5"},math.min(7,p.minWantedLevel+2),guard(function(i) change(function(n) n.protocol.probe.minWantedLevel=i-2 end) end))
+    probePage:info("These settings freeze into NEW runs. Verify event delivery on your build; timeout is absence in this SDK stream, not proof about game state.")
+  end
+  function a.refreshMonitor()
+    monitorPage:clear()
+    for _,event in ipairs(EVENTS) do
+      local entry=a.eventMonitor[event]
+      monitorPage:info(event..": "..(entry and tostring(entry.count).." delivered; last "..entry.detail or "no delivery observed")..(a.subscribed[event] and "" or " [subscription unavailable]"))
+    end
+    monitorPage:info("Temporary counters for this load, after offline confirmation. A delivery does not authenticate its provider; other mods can emit SDK events.")
+    action(monitorPage,"Refresh delivery monitor",a.refreshMonitor)
   end
   local function menu()
-    page=vh.page("Field Journal"); runsPage=vh.page("Repeatable QA"); checksPage=vh.page("Attempt checklist"); routePage=vh.page("Journal route"); layersPage=vh.page("Overlay layers"); profilesPage=vh.page("Visibility profiles"); protocolPage=vh.page("Study protocol"); resultsPage=vh.page("Latest run comparison")
+    page=vh.page("Field Journal"); runsPage=vh.page("Repeatable QA"); checksPage=vh.page("Attempt checklist"); routePage=vh.page("Journal route"); layersPage=vh.page("Overlay layers"); profilesPage=vh.page("Visibility profiles"); protocolPage=vh.page("Study protocol"); resultsPage=vh.page("Latest run comparison"); probePage=vh.page("Event probe settings"); monitorPage=vh.page("SDK delivery monitor")
     action(page,"Confirm offline story session",function() a.confirmed=true; tell("Offline session confirmed for this load") end)
     action(page,"Pause all game reads and markers",function() a.confirmed=false; a.position=nil; a.running=nil; a.trackId=nil; release(); a.save(); tell("Paused; unfinished attempt discarded") end)
     action(page,"Capture pin here",function() ask("Pin label","Field pin",function(v) a.capture(v,false) end) end)
@@ -191,6 +237,7 @@ function M.start(vh)
     page:toggle("Show journal HUD",a.hud,function(on) a.hud=on end)
     page:toggle("Show journal grid",a.map,function(on) a.map=on end)
     action(page,"QA runs",function() refreshChecks(); runsPage:open() end)
+    action(page,"SDK event delivery monitor",function() a.refreshMonitor(); monitorPage:open() end)
     action(page,"Route and discoveries",function() refreshRoutes(); routePage:open() end)
     action(page,"Retry owned route marker",function() a.markerUnavailable=false; release(); tell("Owned route marker will retry on the next sample") end)
     action(page,"Layers",function() refreshLayers(); layersPage:open() end)
@@ -205,6 +252,7 @@ function M.start(vh)
     action(runsPage,"New candidate (real clock)",function() a.newRun("candidate","real"); refreshChecks() end)
     action(runsPage,"Setup checklist",function() refreshChecks(); checksPage:open() end)
     action(runsPage,"Start attempt",a.beginAttempt)
+    action(runsPage,"Arm frozen event probe",a.armProbe)
     action(runsPage,"Attempt note",function() assert(a.running,"Start attempt first"); ask("Observation",a.running.note,function(v) if a.running then a.running.note=v end end) end)
     for _,outcome in ipairs({"pass","fail","inconclusive"}) do action(runsPage,"Record "..outcome,function() a.finishAttempt(outcome) end) end
     action(runsPage,"Cancel attempt",function() a.running=nil; tell("Attempt cancelled; no result added") end)
@@ -231,7 +279,7 @@ function M.start(vh)
     if targetId==a.markerTarget then return end
     release(); if not p then return end
     local ok,marker=pcall(vh.marker_add,core.copy(p.position),"waypoint")
-    if ok and marker~=nil then a.markers={marker}; a.markerTarget=p.id
+    if ok and ownedId(marker) then a.markers={marker}; a.markerTarget=p.id
     else a.markerUnavailable=true; tell("Route marker binding unavailable; journal direction remains usable. Use Retry owned route marker after resolving bindings.") end
   end
   local function sample(tick)
@@ -260,7 +308,7 @@ function M.start(vh)
     if not a.hud or type(vh.draw)~="table" or type(vh.draw.text)~="function" then return end
     local d=vh.draw; local pos=a.position
     d.text("FIELD JOURNAL"..(a.dirty and " * unsaved" or ""),0.03,0.75,0.32,0xEEDAB8FF)
-    if a.running then d.text("Attempt running - "..a.running.clock.." clock",0.03,0.78,0.28,0xFFFFFFFF) end
+    if a.running then d.text((a.running.probe and "SDK probe: "..a.running.probe.mode.." "..a.running.probe.event or "Attempt running").." - "..a.running.clock.." clock",0.03,0.78,0.28,0xFFFFFFFF) end
     local target=core.target(a.state)
     if pos and target and core.visible(a.state,target) then
       d.text(string.format("%s | %.1f world units | dx %.1f dy %.1f",target.label,core.distance(pos,target.position),target.position.x-pos.x,target.position.y-pos.y),0.03,0.82,0.28,0xFFFFFFFF)
@@ -297,17 +345,34 @@ function M.start(vh)
     load(); if has("page") then menu() else tell("ViceMenu pages unavailable; no controls registered and no game access enabled") end
     if has("on") then for _,name in ipairs(EVENTS) do
       local success,listener=pcall(vh.on,name,function(event,value)
-        if not (a.confirmed and a.running and #a.running.events<core.LIMITS.events) then return end
+        if not a.confirmed or a.closed or event~=name then return end
+        local validLevel=type(value)=="table" and type(value.level)=="number" and value.level%1==0 and value.level>=0 and value.level<=10
+        local detail=name=="wanted_changed" and (validLevel and "level="..tostring(value.level) or "invalid level payload") or "event delivered"
+        local monitor=a.eventMonitor[name] or {count=0}; monitor.count=math.min(1000000000,monitor.count+1); monitor.detail=detail; a.eventMonitor[name]=monitor
+        if not a.running or a.running.pending then return end
         local valid,elapsed=pcall(function() return clock(a.running.clock)-a.running.start end)
         if valid and elapsed>=0 and elapsed<=86400000 then
-          local detail=""; if event=="wanted_changed" and type(value)=="table" and type(value.level)=="number" and value.level>=0 and value.level<=10 then detail="level="..tostring(value.level) end
-          a.running.events[#a.running.events+1]={name=name,elapsedMs=elapsed,detail=detail}
+          local r=a.running
+          if r.probe and elapsed>r.probe.windowMs then return end
+          if #r.events<core.LIMITS.events then r.events[#r.events+1]={name=name,elapsedMs=elapsed,detail=detail}
+          else r.eventsDropped=math.min(1000000000,r.eventsDropped+1) end
+          local matches=r.probe and name==r.probe.event and type(value)=="table" and (name~="wanted_changed" or validLevel and (r.probe.minWantedLevel<0 or value.level>=r.probe.minWantedLevel))
+          if matches then r.pending={at=r.start+elapsed,reason="matched",matched=true,outcome=r.probe.mode=="expect" and "pass" or "fail"} end
         end
       end)
-      if success and listener~=nil then a.eventIds[#a.eventIds+1]=listener end
+      if success and ownedId(listener) then a.eventIds[#a.eventIds+1]=listener; a.subscribed[name]=true end
     end end
     if has("on_frame") then vh.on_frame(function()
       if a.closed or not a.confirmed then return end
+      local probed,probeError=pcall(function()
+        local r=a.running
+        if r and r.probe then
+          local current=clock(r.clock); assert(current>=r.start,"Probe clock reset; cancel the attempt")
+          if not r.pending and current>=r.start+r.probe.windowMs then r.pending={at=r.start+r.probe.windowMs,reason="deadline",matched=false,outcome=r.probe.mode=="expect" and "fail" or "pass"} end
+          if r.pending then a.finishAttempt(r.pending.outcome,nil,r.pending) end
+        end
+      end)
+      if not probed then a.confirmed=false; release(); tell("Probe paused: "..tostring(probeError):sub(1,120)) end
       local sampled,err=pcall(function() local tick=clock("real"); if tick-a.lastSample>=500 or tick<a.lastSample then a.lastSample=tick; sample(tick) end end)
       if not sampled then a.confirmed=false; a.position=nil; release(); tell("Sampling paused: "..tostring(err):sub(1,120)) end
       local drawn=pcall(draw); if not drawn then a.hud=false; tell("Journal HUD unavailable; menu and data remain available") end

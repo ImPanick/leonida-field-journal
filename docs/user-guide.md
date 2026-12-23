@@ -58,3 +58,6 @@ Tab/Shift+Tab navigate actions, Enter/Space activate them, and Escape closes dia
 ## Gameplay field-study exchange
 
 The optional [ViceHook adapter](game-adapter.md) records timed attempts and world positions in an offline session. In **Data & setup**, export a visible scene as `study.json`; import that procedure from the mod's **Study setup**. Bring its `export-session.json` back through **Import JSON**, then merge the new read-only snapshot and compare its runs. Game and real clock labels remain in notes/tags. The import creates its own abstract captured-world grid; it never relocates your existing map pins. Exported captured-world pins retain XYZ and can form a namespaced world overlay. Schematic pins have no inferred game coordinates. Keep source exports as complete evidence and back up before updating/removing the mod.
+
+
+Captured event probes show their frozen rule in **Compare runs → Context ledger → SDK event probe**. Observations retain match/deadline/manual-override reasons and counted trace truncation. Saving an imported scene as a template and exporting it as a version-two study retains its rule. Configure/arm probes in the game adapter; browser manual trials do not automatically observe SDK events. The delivery monitor and probe outcomes concern received SDK events, with no proof of native origin.

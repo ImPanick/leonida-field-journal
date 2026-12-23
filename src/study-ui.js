@@ -99,6 +99,7 @@ export function createStudyUI(c) {
       ),
     ];
     return {
+      ...(previous.extensions ? {extensions: structuredClone(previous.extensions)} : {}),
       targetRepeats: Number(value(f, "targetRepeats") || 3),
       tags: parseTags(value(f, "tags")),
       checklist: labels.map((label) => ({

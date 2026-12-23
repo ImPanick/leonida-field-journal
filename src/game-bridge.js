@@ -28,13 +28,20 @@ const context = (s) => ({build:text(s?.build,80,true),platform:text(s?.platform,
 function protocol(s) {
   const target = number(s?.repeatTarget,1,1000);
   if (!Number.isInteger(target)) fail("Invalid repeat target.");
-  return {id:id(s.id),title:text(s.title,120,true),conditions:text(s.conditions,6000),trigger:text(s.trigger,6000,true),expected:text(s.expected,6000),repeatTarget:target,checklist:list(s.checklist,40).map(x=>text(x,300,true)),spoiler:bool(s.spoiler)};
+  return {id:id(s.id),title:text(s.title,120,true),conditions:text(s.conditions,6000),trigger:text(s.trigger,6000,true),expected:text(s.expected,6000),repeatTarget:target,checklist:list(s.checklist,40).map(x=>text(x,300,true)),spoiler:bool(s.spoiler),probe:validateEventProbe(s.probe)};
 }
 const checks = (p, values) => p.checklist.map((label,i)=>({id:`check-${i}`,label,checked:values ? bool(values[i]) : false}));
+export const PROBE_EVENTS = ["player_spawned","player_died","entered_vehicle","left_vehicle","wanted_changed","mission_started","mission_ended"];
+export function validateEventProbe(p) {
+  if (p == null) return {enabled:false,event:"entered_vehicle",mode:"expect",windowMs:30000,requireChecklist:true,minWantedLevel:-1};
+  const windowMs=number(p.windowMs,1000,600000), minWantedLevel=number(p.minWantedLevel,-1,10);
+  if(!Number.isInteger(windowMs)||!Number.isInteger(minWantedLevel))fail("Probe thresholds must be integers.");
+  return {enabled:bool(p.enabled),event:one(p.event,PROBE_EVENTS),mode:one(p.mode,["expect","avoid"]),windowMs,requireChecklist:bool(p.requireChecklist),minWantedLevel};
+}
 
 /** Explicit one-way projection into a NEW abstract map revision, never an existing map. */
 export function importGameJournal(input) {
-  if (input?.format !== "leonida-field-journal-game" || input.schemaVersion !== 1) fail("Unsupported game journal format/version.");
+  if (input?.format !== "leonida-field-journal-game" || ![1,2].includes(input.schemaVersion)) fail("Unsupported game journal format/version.");
   if (new TextEncoder().encode(JSON.stringify(input)).byteLength > 4_000_000) fail("Game journal exceeds 4 MB.");
   const install = id(input.installationId), prefix = "game__" + key(install) + "-" + key(input) + "-";
   const pins = list(input.pins,256), runs = list(input.sessions,64), tracks = list(input.tracks,8);
@@ -73,16 +80,26 @@ export function importGameJournal(input) {
     let sceneId=sceneMap.get(protocolKey);
     if (!sceneId) {
       sceneId=prefix+"scene-"+protocolKey;sceneMap.set(protocolKey,sceneId);
-      n.scenes.push({id:sceneId,title:p.title,pinId:null,...c,conditions:p.conditions,trigger:p.trigger,expected:p.expected,checklist:checks(p).map(({checked,...rest})=>rest),targetRepeats:p.repeatTarget,tags:["game-capture"],notes:"Imported through the ViceHook 0.16 adapter. Actual host/runtime provenance is user supplied.",spoiler:p.spoiler,createdAt:date,updatedAt:date});
+      n.scenes.push({id:sceneId,title:p.title,pinId:null,...c,conditions:p.conditions,trigger:p.trigger,expected:p.expected,checklist:checks(p).map(({checked,...rest})=>rest),targetRepeats:p.repeatTarget,tags:["game-capture"],notes:"Imported through the ViceHook 0.16 adapter. Actual host/runtime provenance is user supplied.",spoiler:p.spoiler,createdAt:date,updatedAt:date,extensions:{fieldStudy:{probe:p.probe}}});
     }
     const clock=one(s.clock,["game","real"]);
-    n.sessions.push({id:prefix+"run-"+key(id(s.id)),sceneId,label:p.title+" · "+one(s.kind,["baseline","candidate"]),role:s.kind,...c,conditions:p.conditions,trigger:p.trigger,expected:p.expected,checklist:checks(p),targetRepeats:p.repeatTarget,tags:["game-capture",clock+"-clock"],protocolTitle:p.title,location:"World position captured per attempt where available",notes:"Clock: "+clock+" milliseconds. Game-clock time excludes game pauses; real-clock time includes pauses. No runtime authentication is implied by an import.",spoiler:p.spoiler,createdAt:date,trials:list(s.trials,1000).map(t=>{
+    n.sessions.push({id:prefix+"run-"+key(id(s.id)),sceneId,label:p.title+" · "+one(s.kind,["baseline","candidate"]),role:s.kind,...c,conditions:p.conditions,trigger:p.trigger,expected:p.expected,checklist:checks(p),targetRepeats:p.repeatTarget,tags:["game-capture",clock+"-clock"],protocolTitle:p.title,location:"World position captured per attempt where available",notes:"Clock: "+clock+" milliseconds. Game-clock time excludes game pauses; real-clock time includes pauses. No runtime authentication is implied by an import.",spoiler:p.spoiler,createdAt:date,extensions:{fieldStudy:{probe:p.probe,clock}},trials:list(s.trials,1000).map(t=>{
       const values=list(t.checks,40);if(values.length!==p.checklist.length)fail("Game checklist mismatch.");
-      const events=list(t.events,32).map(e=>({name:text(e.name,80,true),elapsedMs:number(e.elapsedMs,0,86400000),detail:text(e.detail,120)}));
+      let previousEvent=0;
+      const elapsedMs=number(t.elapsedMs,0,86400000);
+      const events=list(t.events,32).map(e=>{const ms=number(e.elapsedMs,previousEvent,elapsedMs);previousEvent=ms;return {name:text(e.name,80,true),elapsedMs:ms,detail:text(e.detail,120)};});
       const pos=t.position==null?null:position(t.position), note=text(t.note,6000);
-      const observations=[note||"Recorded "+t.outcome+" attempt.",pos?"Start position: "+JSON.stringify(pos):"Start position unavailable.",...events.map(e=>`${e.name} @ ${e.elapsedMs} ms ${e.detail}`)].join("\n");
+      const eventsDropped=number(t.eventsDropped??0,0,1000000000);if(!Number.isInteger(eventsDropped))fail("Invalid dropped-event count.");
+      let automation=null;
+      if(t.automation!=null){
+        const a=t.automation, probe=validateEventProbe(a.probe), reason=one(a.reason,["matched","deadline","manual-override"]), matched=bool(a.matched);
+        if(!p.probe.enabled||JSON.stringify(probe)!==JSON.stringify(p.probe)||matched!==(reason==="matched"))fail("Automated evidence disagrees with frozen probe.");
+        if(reason!=="manual-override"&&(t.elapsedMs>probe.windowMs||reason==="deadline"&&t.elapsedMs!==probe.windowMs||t.outcome!==(reason==="matched"?(probe.mode==="expect"?"pass":"fail"):(probe.mode==="expect"?"fail":"pass"))))fail("Invalid automated outcome or deadline.");
+        automation={probe,reason,matched};
+      }
+      const observations=[note||"Recorded "+t.outcome+" attempt.",pos?"Start position: "+JSON.stringify(pos):"Start position unavailable.",...events.map(e=>`${e.name} @ ${e.elapsedMs} ms ${e.detail}`),...(automation?[`SDK probe ${automation.probe.mode}: ${automation.probe.event}; ${automation.reason}; window ${automation.probe.windowMs} ms`]:[]),...(eventsDropped?[`Event trace truncated: ${eventsDropped} additional deliveries counted, not retained.`]:[])].join("\n");
       if(observations.length>6000)fail("Combined game observation exceeds notebook limit; original file kept.");
-      return {id:prefix+"trial-"+key(id(t.id)),outcome:one(t.outcome,["pass","fail","inconclusive"]),observations,event:events[0]?.name||"",severity:"observation",tags:[],checks:checks(p,values),annotations:[],duration:number(t.elapsedMs,0,86400000)/1000,createdAt:at(t.at)};
+      return {id:prefix+"trial-"+key(id(t.id)),outcome:one(t.outcome,["pass","fail","inconclusive"]),observations,event:automation?.probe.event||events[0]?.name||"",extensions:{fieldStudy:{eventsDropped,...(automation?{automation}:{})}},severity:"observation",tags:[],checks:checks(p,values),annotations:[],duration:number(t.elapsedMs,0,86400000)/1000,createdAt:at(t.at)};
     })});
   }
   const route=input.route; if(!route)fail("Missing game route.");
@@ -101,7 +118,7 @@ export function importGameJournal(input) {
 
 export function exportGameStudy(scene) {
   if (!scene) fail("Choose a visible scene first.");
-  return {format:"leonida-game-study",schemaVersion:1,context:context(scene),protocol:protocol({id:scene.id,title:scene.title,conditions:scene.conditions,trigger:scene.trigger,expected:scene.expected,repeatTarget:scene.targetRepeats,checklist:scene.checklist.map(c=>c.label),spoiler:scene.spoiler})};
+  return {format:"leonida-game-study",schemaVersion:2,context:context(scene),protocol:protocol({id:scene.id,title:scene.title,conditions:scene.conditions,trigger:scene.trigger,expected:scene.expected,repeatTarget:scene.targetRepeats,checklist:scene.checklist.map(c=>c.label),spoiler:scene.spoiler,probe:scene.extensions?.fieldStudy?.probe})};
 }
 
 export function exportWorldOverlay(pins, namespace) {

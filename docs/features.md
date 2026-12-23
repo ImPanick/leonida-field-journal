@@ -41,3 +41,8 @@ Notebook exploration fog records areas you explicitly note in a visibility profi
 | Portability/recovery | Version-two JSON, migrations, recovery history | Version-one game journal; atomic scoped files/backup; explicit recovery | Synthetic failures + browser real JSON import |
 
 The adapter's native bindings, SDK menu/HUD rendering and exact game-build/coexistence behavior require authorized runtime execution. See [controls and formats](game-adapter.md).
+
+
+## Gameplay experimentation (0.4)
+
+Frozen expect/avoid event probes, wanted-level predicates, exact event/deadline timestamps, per-repeat checklist reset, explicit manual overrides, counted trace truncation and an ephemeral SDK delivery monitor extend field QA. The browser compares probe-rule differences and retains structured evidence/settings through templates and study exports. This uses documented event/time interfaces; fixture success does not establish a native event provider or game-state assertion.

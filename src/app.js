@@ -391,6 +391,7 @@ function compareView() {
   html += `<div class="comparison">${comparisonCard(before, comparison.before, "BEFORE")}${comparisonCard(after, comparison.after, "AFTER")}</div>`;
   if (comparison.durationDelta !== null)
     html += `<p class="tiny muted" style="margin-top:16px">After minus before, mean recorded duration: <strong>${comparison.durationDelta > 0 ? "+" : ""}${fixed(comparison.durationDelta)}s</strong>. Measured trials only; sample sizes may differ.</p>`;
+  if (!comparison.timingComparable) html += '<p class="notice">Measurement clocks differ. Timing deltas are withheld; review game time, real time and manually measured attempts separately.</p>';
   const labels = {
     protocolTitle: "Protocol",
     location: "Location",
@@ -402,9 +403,15 @@ function compareView() {
     expected: "Expected result",
     checklist: "Preflight checklist",
     targetRepeats: "Repeat target",
+    eventProbe: "SDK event probe",
+    measurementClock: "Measurement clock",
   };
   const contextValue = (run, key) =>
-    key === "checklist"
+    key === "eventProbe"
+      ? (()=>{const p=run.extensions?.fieldStudy?.probe;return p?.enabled===true?`${p.mode==="avoid"?"Avoid":"Expect"} ${String(p.event).replaceAll("_"," ")}${p.event==="wanted_changed"&&p.minWantedLevel>=0?` at level ≥ ${p.minWantedLevel}`:""} within ${p.windowMs/1000}s · ${p.requireChecklist?"fresh checklist required":"checklist optional"}`:"Manual attempts; probe disabled";})()
+      : key === "measurementClock"
+        ? ({game:"Game time · excludes pauses",real:"Real time · includes pauses"}[run.extensions?.fieldStudy?.clock] ?? "Manual / unspecified")
+      : key === "checklist"
       ? run.checklist.map((c) => c.label).join("\n") || "No checklist"
       : run[key] || "Not specified";
   html += `<section class="card" style="margin-top:22px"><h2>Context ledger</h2><div class="overflow-table"><table class="compare-table"><thead><tr><th scope="col">Field</th><th scope="col">Before</th><th scope="col">After</th></tr></thead><tbody>${Object.entries(
@@ -519,6 +526,7 @@ function sceneDialog(sceneId = "", pinId = "", template = null) {
           title: value(f, "title"),
           pinId: value(f, "pinId") || null,
           ...contextValues(f),
+          ...(s.extensions ? {extensions:structuredClone(s.extensions)} : {}),
           ...study.protocolValues(f, s),
           notes: value(f, "notes"),
           spoiler: f.has("spoiler"),
@@ -552,6 +560,7 @@ function sessionDialog(sceneId) {
         label: value(f, "label"),
         role: value(f, "role"),
         ...contextValues(f),
+        ...(scene.extensions ? {extensions:structuredClone(scene.extensions)} : {}),
         ...study.protocolValues(f, scene),
         protocolTitle: scene.title,
         location: pin

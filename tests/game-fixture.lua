@@ -124,12 +124,67 @@ hn.noNative=false; hn.pos.x=0/0; fails(function() an.capture("NaN") end,"Nonfini
 hn.pos.x=100; an.state.context=core.copy(a.state.context); an.state.protocol=core.copy(a.state.protocol); an.newRun("baseline","game"); an.beginAttempt(); hn.game=1; fails(function() an.finishAttempt("pass") end,"Clock reversal rejected"); check(#an.state.sessions[1].trials==0,"No negative timing evidence")
 an.running=nil; hn.noGameClock=true; fails(function() an.newRun("candidate","game") end,"Missing game clock not silently real time")
 local sparse=core.copy(a.state); sparse.pins[5]=sparse.pins[1]; fails(function() core.validate(sparse) end,"Sparse data rejected")
-local future=core.copy(a.state); future.schemaVersion=2; fails(function() core.validate(future) end,"Future schema rejected")
+local future=core.copy(a.state); future.schemaVersion=99; fails(function() core.validate(future) end,"Future schema rejected")
 local invalid=core.copy(a.state); invalid.pins[1].position.x=math.huge; fails(function() core.validate(invalid) end,"Infinite coordinates rejected")
 for i=1,100 do h.event("player_died",{}) end
 a.shutdown(); check(h.markers[999] and #a.markers==0,"Unload preserves foreign marker sentinel")
 check(next(a.eventIds)==nil and a.closed,"Owned event callbacks released")
 local prior=#h.calls; h.frame(500); check(#h.calls==prior,"No reads after unload")
+local probeCapture
+do
+  local hp=host(); local ap=hp.load(); hp.actions["Confirm offline story session"]()
+  ap.state.context=core.copy(a.state.context); ap.state.protocol.title="Wanted response study"; ap.state.protocol.id="wanted-study"; ap.state.protocol.trigger="Repeat the controlled wanted-change trigger"
+  hp.actions["Study setup"](); hp.actions["Configure event probe"]()
+  hp.actions["Enable event probe for future runs"](true); hp.actions["Delivered SDK event"](5); hp.actions["Window"](1); hp.actions["Wanted event minimum"](4)
+  check(ap.state.protocol.probe.enabled and ap.state.protocol.probe.windowMs==5000 and ap.state.protocol.probe.minWantedLevel==2,"Actual menu configures typed event probe")
+  ap.newRun("baseline","game")
+  fails(ap.armProbe,"Probe requires complete setup checklist")
+  local function ready() hp.actions["QA runs"](); hp.actions["Setup checklist"](); hp.actions["Reset scene"](true); hp.actions["Confirm conditions"](true) end
+  ready(); ap.armProbe(); local writes=hp.writes; hp.frame(1000); hp.event("wanted_changed",{level=1}); hp.event("wanted_changed",{level=0/0})
+  check(ap.running and not ap.running.pending,"Threshold and invalid payload cannot satisfy probe")
+  hp.game=hp.game+234; writes=hp.writes; hp.event("wanted_changed",{level=2,foreign="never retained"})
+  check(hp.writes==writes and #ap.state.sessions[1].trials==0 and ap.running.pending,"Callback captures terminal evidence without a synchronous disk write")
+  hp.frame(100); local trial=ap.state.sessions[1].trials[1]
+  check(trial.elapsedMs==1234 and trial.outcome=="pass" and trial.automation.reason=="matched","First matching delivery determines exact game-clock duration")
+  check(not ap.checks[1] and not ap.checks[2],"Armed repeat requires fresh checklist confirmation")
+  fails(ap.armProbe,"Cannot silently repeat a probe with stale compliance")
+  ready(); ap.armProbe(); hp.tick=hp.tick+20000; hp.frame(0)
+  check(ap.running~=nil,"Paused game clock cannot expire from real time alone")
+  hp.frame(5001); trial=ap.state.sessions[1].trials[2]
+  check(trial.outcome=="fail" and trial.elapsedMs==5000 and not trial.automation.matched and trial.automation.reason=="deadline","Expect deadline records stream absence at exact configured boundary")
+  ap.newRun("candidate","game");ready();ap.armProbe();hp.frame(1000);hp.event("wanted_changed",{level=3});hp.frame(1)
+  check(ap.state.sessions[2].trials[1].outcome=="pass","Candidate repeats the frozen probe")
+  ready();ap.armProbe();hp.frame(100);ap.finishAttempt("inconclusive","Interrupted by user")
+  check(ap.state.sessions[2].trials[2].automation.reason=="manual-override" and ap.state.sessions[2].trials[2].outcome=="inconclusive","Manual override stays explicit rather than automatic evidence")
+  hp.actions["Study setup"]();hp.actions["Configure event probe"]();hp.actions["Expectation"](2)
+  check(ap.state.sessions[1].protocol.probe.mode=="expect" and ap.state.protocol.probe.mode=="avoid","Editing next probe never rewrites prior frozen expectations")
+  ap.newRun("candidate","real");ready();ap.armProbe();hp.frame(5000)
+  check(ap.state.sessions[3].trials[1].outcome=="pass" and ap.state.sessions[3].trials[1].elapsedMs==5000,"Avoid probe passes only after a complete observed window")
+  ready();ap.armProbe();for i=1,40 do hp.event("left_vehicle",{}) end;hp.frame(1000);hp.event("wanted_changed",{level=9});hp.failWrite=true;local disk=hp.files["journal.json"];hp.frame(1)
+  trial=ap.state.sessions[3].trials[2]
+  check(trial.outcome=="fail" and trial.automation.matched and #trial.events==32 and trial.eventsDropped==9,"Overflow is counted and does not hide a terminal match")
+  check(ap.dirty and disk==hp.files["journal.json"] and not ap.running,"Failed automated save retains a single dirty result and previous disk snapshot")
+  hp.frame(50);check(#ap.state.sessions[3].trials==2,"Subsequent frames never duplicate a completed automated result")
+  hp.failWrite=false;check(ap.save(),"Automated result save retries safely")
+  hp.actions["SDK event delivery monitor"]();check(hp.open=="SDK delivery monitor" and ap.eventMonitor.wanted_changed.count==5,"Delivery monitor uses bounded per-event counters")
+  local report=core.compare(ap.state.sessions[1],ap.state.sessions[3]);check(not report.sameProtocol,"Expectation changes are comparison context differences")
+  ap.export();probeCapture=hp.v.json.decode(hp.files["export-session.json"])
+  local imported={format="leonida-game-study",schemaVersion=2,protocol=core.copy(ap.state.sessions[1].protocol),context=core.copy(ap.state.context)}
+  hp.files["study.json"]=hp.v.json.encode(imported);ap.importStudy()
+  check(ap.state.protocol.probe.enabled and ap.state.protocol.probe.minWantedLevel==2 and ap.state.protocol.probe.mode=="expect","Version-two study import retains typed probe configuration")
+  local broken=core.copy(probeCapture);broken.sessions[1].trials[1].automation.probe.windowMs=10000;fails(function() core.validate(broken) end,"Mismatched frozen automation metadata refused")
+  broken=core.copy(probeCapture);broken.sessions[1].trials[1].outcome="fail";fails(function() core.validate(broken) end,"Automatic outcome inconsistency refused")
+  broken=core.copy(probeCapture);broken.sessions[1].protocol.probe.event="foreign_command";fails(function() core.validate(broken) end,"Only documented event vocabulary accepted")
+  ap.shutdown();check(hp.markers[999],"Probe cleanup preserves foreign marker sentinel")
+  local partial=host();local on=partial.v.on;partial.v.on=function(name,fn) if name=="wanted_changed" then error("Unavailable subscription") end;return on(name,fn) end
+  local pa=partial.load();pa.confirmed=true;pa.state.context=core.copy(ap.state.context);pa.state.protocol=core.copy(ap.state.protocol);pa.newRun("baseline","game");pa.checks={true,true};fails(pa.armProbe,"Selected missing subscription fails closed even when other listeners work")
+  local legacy=core.copy(h.v.json.decode(h.files["journal.json"]));legacy.schemaVersion=1;legacy.protocol.probe=nil
+  for _,s in ipairs(legacy.sessions) do s.protocol.probe=nil;for _,t in ipairs(s.trials) do t.eventsDropped=nil end end
+  local raw=h.v.json.encode(legacy);local migrated=host({["journal.json"]=raw});local ma=migrated.load()
+  check(ma.state.schemaVersion==2 and legacy.schemaVersion==1,"Schema-one migration is pure and opens in memory")
+  check(ma.save() and migrated.files["journal-pre-v2.json"]==raw,"First schema-two save retains unmodified original game journal")
+  ma.save();check(migrated.files["journal-pre-v2.json"]==raw,"Later saves never replace original migration recovery")
+end
 if os.getenv("LFJ_GAME_BENCH")=="1" then
   local hb=host();local ab=hb.load();ab.confirmed=true;ab.state.context=core.copy(a.state.context);ab.state.protocol=core.copy(a.state.protocol)
   for i=1,200 do core.addPin(ab.state,"Benchmark pin "..i,{x=i*10,y=i*3,z=0},false) end
@@ -154,4 +209,6 @@ local function json(v)
 end
 local output=os.getenv("LFJ_GAME_OUTPUT")
 if output then local f=assert(io.open(output,"w")); f:write(json(h.v.json.decode(h.files["export-session.json"])).."\n"); f:close() end
+local probeOutput=os.getenv("LFJ_PROBE_OUTPUT")
+if probeOutput then local f=assert(io.open(probeOutput,"w"));f:write(json(probeCapture).."\n");f:close() end
 print("ViceHook 0.16 API fixture: "..count.." assertions passed through shipped main.lua; no native game runtime tested.")

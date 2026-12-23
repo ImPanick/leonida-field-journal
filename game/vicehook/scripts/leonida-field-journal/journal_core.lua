@@ -1,6 +1,7 @@
 -- Original MIT code. Pure journal operations; no game or filesystem access.
 local M = {}
 M.FORMAT = "leonida-field-journal-game"
+M.EVENTS = {"player_spawned","player_died","entered_vehicle","left_vehicle","wanted_changed","mission_started","mission_ended"}
 M.LIMITS = {pins=256, layers=24, sessions=64, trials=1000, tracks=8, points=2000, events=32, cells=4096}
 local function need(ok, why) if not ok then error(why, 0) end end
 function M.copy(t)
@@ -34,9 +35,14 @@ local function context(c)
   need(type(c)=="table","Missing context")
   return {build=text(c.build,80,true),platform=text(c.platform,80,true),configuration=text(c.configuration,1000,false)}
 end
+function M.probe(p)
+  if p==nil then return {enabled=false,event="entered_vehicle",mode="expect",windowMs=30000,requireChecklist=true,minWantedLevel=-1} end
+  need(type(p)=="table","Invalid event probe")
+  return {enabled=bool(p.enabled),event=choice(p.event,M.EVENTS),mode=choice(p.mode,{"expect","avoid"}),windowMs=integer(p.windowMs,1000,600000),requireChecklist=bool(p.requireChecklist),minWantedLevel=integer(p.minWantedLevel,-1,10)}
+end
 function M.protocol(p)
   need(type(p)=="table","Missing protocol")
-  local out={id=id(p.id), title=text(p.title,120,true),conditions=text(p.conditions,6000,false),trigger=text(p.trigger,6000,true),expected=text(p.expected,6000,false),repeatTarget=integer(p.repeatTarget,1,1000),checklist={},spoiler=bool(p.spoiler)}
+  local out={id=id(p.id), title=text(p.title,120,true),conditions=text(p.conditions,6000,false),trigger=text(p.trigger,6000,true),expected=text(p.expected,6000,false),repeatTarget=integer(p.repeatTarget,1,1000),checklist={},spoiler=bool(p.spoiler),probe=M.probe(p.probe)}
   array(p.checklist,40,function(x) out.checklist[#out.checklist+1]=text(x,300,true) end)
   return out
 end
@@ -45,16 +51,17 @@ local function source(s)
   return {name=text(s.name,120,true),url=text(s.url,500,false),license=text(s.license,120,true),revision=text(s.revision,120,true)}
 end
 function M.blank(installationId)
-  return {format=M.FORMAT,schemaVersion=1,installationId=id(installationId),seq=0,
+  return {format=M.FORMAT,schemaVersion=2,installationId=id(installationId),seq=0,
     context={build="Set exact game build",platform="Set platform",configuration=""},
-    protocol={id="manual-protocol",title="Field study",conditions="",trigger="Describe a repeatable trigger",expected="",repeatTarget=3,checklist={"Reset scene", "Confirm conditions"},spoiler=false},
+    protocol={id="manual-protocol",title="Field study",conditions="",trigger="Describe a repeatable trigger",expected="",repeatTarget=3,checklist={"Reset scene", "Confirm conditions"},spoiler=false,probe=M.probe()},
     pins={},layers={{id="local",name="My field notes",visible=true,priority=0,readOnly=false,spoiler=false}},
     route={pinIds={},cursor=1,visited={}},tracks={},sessions={},spoilers=false,
     profiles={{id="default",name="Personal exploration",fogMode="preserve",cells={}}},activeProfileId="default"}
 end
 function M.validate(input)
-  need(type(input)=="table" and input.format==M.FORMAT and input.schemaVersion==1,"Unsupported game journal schema; original kept")
-  local n=M.copy(input); id(n.installationId); integer(n.seq,0,1000000000); n.context=context(n.context); n.protocol=M.protocol(n.protocol); bool(n.spoilers)
+  need(type(input)=="table" and input.format==M.FORMAT and (input.schemaVersion==1 or input.schemaVersion==2),"Unsupported game journal schema; original kept")
+  local n=M.copy(input); n.schemaVersion=2; id(n.installationId); integer(n.seq,0,1000000000); n.context=context(n.context); n.protocol=M.protocol(n.protocol); bool(n.spoilers)
+  if input.schemaVersion==1 then n.protocol.probe=M.probe() end
   local budget,totalTrials=0,0
   local function measure(v)
     if type(v)=="string" then budget=budget+#v+4 elseif type(v)=="table" then for k,x in pairs(v) do budget=budget+24; measure(k); measure(x) end end
@@ -88,9 +95,22 @@ function M.validate(input)
   end); unique(n.tracks)
   array(n.sessions,M.LIMITS.sessions,function(s)
     id(s.id); choice(s.kind,{"baseline","candidate"}); s.protocol=M.protocol(s.protocol); s.context=context(s.context); text(s.startedAt,40,true); choice(s.clock,{"game","real"})
+    if input.schemaVersion==1 then s.protocol.probe=M.probe() end
     array(s.trials,M.LIMITS.trials,function(t)
       totalTrials=totalTrials+1; need(totalTrials<=4000,"Total trial budget reached")
       id(t.id); choice(t.outcome,{"pass","fail","inconclusive"}); num(t.elapsedMs,0,86400000); text(t.note,6000,false); text(t.at,40,true)
+      t.eventsDropped=integer(t.eventsDropped or 0,0,1000000000)
+      if t.automation~=nil then
+        local a=t.automation; need(type(a)=="table" and s.protocol.probe.enabled,"Unexpected automated trial")
+        choice(a.reason,{"matched","deadline","manual-override"}); bool(a.matched); a.probe=M.probe(a.probe)
+        need(a.probe.enabled and a.probe.event==s.protocol.probe.event and a.probe.mode==s.protocol.probe.mode and a.probe.windowMs==s.protocol.probe.windowMs and a.probe.minWantedLevel==s.protocol.probe.minWantedLevel and a.probe.requireChecklist==s.protocol.probe.requireChecklist,"Automated result differs from frozen probe")
+        need(a.matched==(a.reason=="matched"),"Invalid probe match evidence")
+        if a.reason~="manual-override" then
+          need(t.elapsedMs<=a.probe.windowMs and (a.reason~="deadline" or t.elapsedMs==a.probe.windowMs),"Invalid probe deadline")
+          local expected=a.reason=="matched" and (a.probe.mode=="expect" and "pass" or "fail") or (a.probe.mode=="expect" and "fail" or "pass")
+          need(t.outcome==expected,"Probe outcome disagrees with frozen expectation")
+        end
+      end
       if t.position~=nil then t.position=M.position(t.position) end
       array(t.checks,40,bool); need(#t.checks==#s.protocol.checklist,"Checklist mismatch")
       local previous=0
@@ -135,8 +155,9 @@ function M.visit(n)
   n.route.cursor=math.min(#n.route.pinIds,n.route.cursor+1)
 end
 function M.importStudy(n,packet)
-  need(type(packet)=="table" and packet.format=="leonida-game-study" and packet.schemaVersion==1,"Unsupported study file")
+  need(type(packet)=="table" and packet.format=="leonida-game-study" and (packet.schemaVersion==1 or packet.schemaVersion==2),"Unsupported study file")
   local p=M.protocol(packet.protocol); local c=context(packet.context)
+  if packet.schemaVersion==1 then p.probe=M.probe() end
   n.protocol=p; n.context=c -- Existing runs retain their frozen copies.
 end
 function M.importOverlay(n,packet)

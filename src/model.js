@@ -337,6 +337,7 @@ export function validateNotebook(input) {
         title: text(s.title, "Scene title", 120, true),
         pinId: s.pinId === null ? null : id(s.pinId),
         ...context(s),
+        ...(s.extensions === undefined ? {} : {extensions: validateExtensions(s.extensions)}),
         checklist: checklist(s.checklist),
         targetRepeats: goal(s.targetRepeats),
         tags: tags(s.tags),
@@ -362,6 +363,7 @@ export function validateNotebook(input) {
         label: text(s.label, "Run label", 120, true),
         role: choice(s.role, ["baseline", "candidate"], "run role"),
         ...context(s),
+        ...(s.extensions === undefined ? {} : {extensions: validateExtensions(s.extensions)}),
         checklist: checks,
         targetRepeats: goal(s.targetRepeats),
         tags: tags(s.tags),
@@ -383,6 +385,7 @@ export function validateNotebook(input) {
               fail("Trial checklist must match its frozen run protocol.");
             return {
               id: id(t.id),
+              ...(t.extensions === undefined ? {} : {extensions: validateExtensions(t.extensions)}),
               outcome: choice(
                 t.outcome,
                 ["pass", "fail", "inconclusive"],
@@ -459,6 +462,7 @@ export function validateNotebook(input) {
         id: id(t.id),
         title: text(t.title, "Template title", 120, true),
         ...context(t),
+        ...(t.extensions === undefined ? {} : {extensions: validateExtensions(t.extensions)}),
         checklist: checklist(t.checklist),
         targetRepeats: goal(t.targetRepeats),
         tags: tags(t.tags),
@@ -1155,6 +1159,14 @@ export function compareSessions(before, after) {
     differences.push("checklist");
   if (before.targetRepeats !== after.targetRepeats)
     differences.push("targetRepeats");
+  const probeKey = run => {
+    const p=run.extensions?.fieldStudy?.probe;
+    return p?.enabled === true ? JSON.stringify([p.mode,p.event,p.windowMs,p.requireChecklist,p.minWantedLevel]) : null;
+  };
+  if (probeKey(before)!==probeKey(after)) differences.push("eventProbe");
+  const beforeClock=before.extensions?.fieldStudy?.clock??"manual", afterClock=after.extensions?.fieldStudy?.clock??"manual";
+  const timingComparable=beforeClock===afterClock;
+  if (!timingComparable) differences.push("measurementClock");
   if (before.sceneId !== after.sceneId) differences.unshift("scene");
   const a = summarize(before),
     b = summarize(after);
@@ -1162,8 +1174,9 @@ export function compareSessions(before, after) {
     before: a,
     after: b,
     differences,
+    timingComparable,
     durationDelta:
-      a.meanDuration === null || b.meanDuration === null
+      !timingComparable || a.meanDuration === null || b.meanDuration === null
         ? null
         : b.meanDuration - a.meanDuration,
   };

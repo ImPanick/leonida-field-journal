@@ -8,8 +8,8 @@ const {chromium}=require('playwright');
 (async()=>{
   const root=path.resolve(__dirname,'..'), out=path.resolve(root,process.env.LFJ_EVIDENCE_DIR||'test-results/game-browser');
   await fs.mkdir(out,{recursive:true});
-  const temp=await fs.mkdtemp(path.join(os.tmpdir(),'lfj-game-browser-')), capture=path.join(temp,'export-session.json'), profile=path.join(temp,'profile');
-  execFileSync('python3',['scripts/test-game.py'],{cwd:root,env:{...process.env,LFJ_GAME_OUTPUT:capture},stdio:'pipe'});
+  const temp=await fs.mkdtemp(path.join(os.tmpdir(),'lfj-game-browser-')), capture=path.join(temp,'export-session.json'), probeCapture=path.join(temp,'probe-session.json'), profile=path.join(temp,'profile');
+  execFileSync('python3',['scripts/test-game.py'],{cwd:root,env:{...process.env,LFJ_GAME_OUTPUT:capture,LFJ_PROBE_OUTPUT:probeCapture},stdio:'pipe'});
   const base='http://127.0.0.1:4181', server=spawn(process.execPath,['scripts/serve.mjs','--port','4181'],{cwd:root,stdio:'ignore'});
   const errors=[], external=[], report={scenarios:[],runtime:'Synthetic SDK fixture only; no game runtime',startedAt:new Date().toISOString()};
   let context,page;
@@ -74,6 +74,27 @@ const {chromium}=require('playwright');
       const original=await snapshot(), bad=JSON.parse(await fs.readFile(capture,'utf8'));bad.schemaVersion=99;
       await page.locator('#import-file').setInputFiles({name:'future.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(bad))});
       await page.locator('#toast').filter({hasText:'Unsupported game journal format/version'}).waitFor();assert.deepEqual(await snapshot(),original);
+    });
+    await step('Real adapter event probes import, compare changed expectations and expose trace truncation',async()=>{
+      await page.locator('#import-file').setInputFiles(probeCapture);await page.getByRole('button',{name:'Merge new records',exact:true}).click();await page.locator('#editor').waitFor({state:'hidden'});
+      const n=await snapshot();assert.equal(n.sessions.length,5);
+      const baseline=n.sessions.find(s=>s.extensions?.fieldStudy?.probe?.enabled&&s.role==='baseline'), avoid=n.sessions.find(s=>s.extensions?.fieldStudy?.probe?.mode==='avoid');
+      assert.equal(avoid.trials[1].extensions.fieldStudy.eventsDropped,9);
+      await nav('compare');await page.locator('#compare-before').selectOption(baseline.id);await page.locator('#compare-after').selectOption(avoid.id);
+      await page.getByRole('row').filter({hasText:'SDK event probe'}).filter({hasText:'wanted changed'}).waitFor();
+      await page.getByText('Measurement clocks differ.',{exact:false}).waitFor();
+      await page.setViewportSize({width:375,height:812});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
+      await page.screenshot({path:path.join(out,'event-probe-comparison-mobile.png'),fullPage:true});
+    });
+    await step('Imported probe survives scene edit, reusable template and browser study export',async()=>{
+      const before=await snapshot(), scene=before.scenes.find(s=>s.extensions?.fieldStudy?.probe?.mode==='expect'&&s.extensions.fieldStudy.probe.enabled);
+      await nav('journal');await page.locator(`[data-action="select-scene"][data-id="${scene.id}"]`).click();
+      await page.locator('[data-action="edit-scene"]').click();await page.getByRole('button',{name:'Save scene',exact:true}).click();await page.locator('#editor').waitFor({state:'hidden'});
+      await page.locator('[data-action="study-template-from-scene"]').click();await page.locator('#editor').getByRole('button',{name:'Save template',exact:true}).click();await page.locator('#editor').waitFor({state:'hidden'});
+      const stored=await snapshot();assert.equal(stored.templates[0].extensions.fieldStudy.probe.windowMs,5000);
+      await nav('data');await page.locator('#game-study-scene').selectOption(scene.id);
+      const event=page.waitForEvent('download');await page.locator('[data-action="export-game-study"]').click();const download=await event;const p=path.join(temp,'probe-study.json');await download.saveAs(p);
+      const study=JSON.parse(await fs.readFile(p,'utf8'));assert.equal(study.schemaVersion,2);assert.equal(study.protocol.probe.event,'wanted_changed');assert.equal(study.protocol.probe.minWantedLevel,2);
     });
     assert.deepEqual(errors,[]);assert.deepEqual(external,[]);report.pageErrors=errors;report.externalRequests=external;report.completedAt=new Date().toISOString();
   }catch(error){report.error=error.stack;throw error;}finally{
