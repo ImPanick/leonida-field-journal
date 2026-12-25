@@ -717,6 +717,9 @@ const { chromium } = require("playwright");
         await page.keyboard.press("Escape");
         await closed();
         await page.waitForFunction(() => document.activeElement?.dataset.action === "new-scene");
+        // Reproduce a delayed navigation event after dialog focus restoration.
+        // It used to redraw the same view and detach the focused button.
+        await page.evaluate(() => window.dispatchEvent(new HashChangeEvent("hashchange")));
         assert.equal(
           await page.evaluate(() => document.activeElement?.dataset.action),
           "new-scene",

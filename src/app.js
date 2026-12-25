@@ -150,6 +150,9 @@ function render(focusMain = false) {
   if (layerPanel) ui.layerPanelOpen = layerPanel.open;
   const active = document.activeElement,
     focusId = active?.id,
+    focusAction = active?.dataset?.action,
+    focusRecordId = active?.dataset?.id,
+    focusView = active?.dataset?.view,
     start = active?.selectionStart,
     end = active?.selectionEnd;
   document.querySelectorAll('[data-action="nav"]').forEach((b) => {
@@ -171,8 +174,12 @@ function render(focusMain = false) {
     observations: study.observationsView,
   }[ui.view]();
   if (focusMain) $("#main").focus({ preventScroll: true });
-  else if (focusId) {
-    const node = document.getElementById(focusId);
+  else if (focusId || focusAction) {
+    const node = (focusId && document.getElementById(focusId)) ||
+      (focusAction && [...document.querySelectorAll("[data-action]")].find(
+        node => node.dataset.action === focusAction &&
+          node.dataset.id === focusRecordId && node.dataset.view === focusView,
+      ));
     if (node) {
       node.focus({ preventScroll: true });
       if (
@@ -1188,6 +1195,9 @@ window.addEventListener("beforeunload", (e) => {
 });
 window.addEventListener("hashchange", () => {
   const view = location.hash.slice(1);
+  // Navigation already renders synchronously. Its delayed hash event must not
+  // replace a restored dialog opener or interrupt the next keyboard action.
+  if (view === ui.view) return;
   if (
     [
       "journal",
