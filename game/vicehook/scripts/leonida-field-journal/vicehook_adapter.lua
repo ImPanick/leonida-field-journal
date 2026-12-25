@@ -266,7 +266,7 @@ function M.start(vh)
       local entry=a.eventMonitor[event]
       monitorPage:info(event..": "..(entry and tostring(entry.count).." delivered; last "..entry.detail or "no delivery observed")..(a.subscribed[event] and "" or " [subscription unavailable]"))
     end
-    monitorPage:info("Temporary counters for this load, after offline confirmation. A delivery does not authenticate its provider; other mods can emit SDK events.")
+    monitorPage:info("Temporary counters require verified host offline-story authorization. A delivery does not authenticate its provider; other mods can emit SDK events.")
     action(monitorPage,"Refresh delivery monitor",a.refreshMonitor)
   end
   local function menu()
