@@ -68,3 +68,10 @@ CI installs Ubuntu's Lua 5.4 test interpreter, runs Node 20/24 checks and the ac
 
 
 The 0.4 entry-point fixture also exercises configured expect/avoid probes, thresholds/invalid payloads, exact match/deadline timing, game-pause vs real time, fresh compliance per repeat, overrides, trace overflow, selected-subscription absence, failed result persistence without duplicate frames, schema-one original retention and structured browser round trips. The historical upgrade check observes normal installed-to-activated worker transitions after old app clients close; it neither forces skipWaiting nor clears that migration origin. Native event provenance/delivery remains outside these tests.
+
+
+## Legal and package regression checks (0.5)
+
+`npm run test:packages` runs synthetic negative archive fixtures. `npm run audit:packages -- --tree` compares tracked files to the closed source policy. After both archives exist, `npm run audit:packages -- --output artifacts/package-audit.json` audits nested contents/notices; `npm run package:evidence` creates and audits the exact upload staging directory. New CI uploads contain an audited evidence ZIP plus root LICENSE/NOTICE/CC terms and a hash inventory. The inner evidence ZIP includes those notices and the checked source/Lua ZIPs, each retaining notices again. No dependency implementation/interpreter/loader is included.
+
+The production runtime provider supplies no authorization because reviewed0.16/0.31 documentation has no offline-story proof. Positive tests interpose an explicitly synthetic provider; production-provider and negative online/unknown/transition tests still execute shipped main.lua. Keep these categories distinct. Follow docs/RELEASE_POLICY.md and the scoped root NOTICE.

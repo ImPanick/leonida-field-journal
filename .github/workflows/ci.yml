@@ -42,6 +42,9 @@ jobs:
         run: |
           npm run audit:public
           npm run check:public
+          npm run audit:packages -- --tree
+      - name: Negative distribution-policy fixtures
+        run: npm run test:packages
       - name: Run deterministic domain and HTTP tests without installing packages
         run: npm test
 
@@ -89,16 +92,15 @@ jobs:
           LFJ_EVIDENCE_DIR: test-results/lifecycle
           LFJ_LEGACY_REF: f973160b0919c5df8390587996a7222949bb58fa
         run: npm run test:lifecycle
+      - name: Audit source and Lua archive bytes, including required notices
+        run: npm run audit:packages -- --output artifacts/package-audit.json
+      - name: Assemble and recursively audit the exact CI upload
+        run: npm run package:evidence
       - name: Retain explicit test results and public source archive
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: journal-check-evidence
-          path: |
-            test-results/
-            artifacts/Leonida_Field_Journal_v*_Public_Source.zip
-            artifacts/Leonida_Field_Journal_v*_ViceHook_Lua.zip
-            artifacts/game-manifest.json
-            artifacts/public-manifest.json
+          path: artifacts/ci-upload/
           if-no-files-found: warn
           retention-days: 7

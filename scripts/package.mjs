@@ -6,6 +6,7 @@ import path from "node:path";
 process.chdir(fileURLToPath(new URL("../", import.meta.url)));
 await import("./check-public.mjs");
 await import("./audit-public.mjs");
+execFileSync("python3",["scripts/audit-packages.py","--tree"],{stdio:"pipe"});
 if (
   execFileSync("git", ["status", "--porcelain", "--untracked-files=all"], {
     encoding: "utf8",
@@ -16,7 +17,7 @@ const files = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" })
   .split("\0")
   .filter(Boolean);
 const allowed =
-  /^(assets\/(?:banner|status|runtime|sdk)\.svg$|game\/|src\/|scripts\/|tests\/|docs\/|\.githooks\/|\.github\/workflows\/|\.gitignore$|\.gitattributes$|index\.html$|icon\.svg$|manifest\.webmanifest$|sw\.js$|package(-lock)?\.json$|README\.md$|LICENSE$)/;
+  /^(assets\/(?:banner|status|runtime|sdk)\.svg$|game\/|src\/|scripts\/|tests\/|docs\/|\.githooks\/|\.github\/workflows\/|\.gitignore$|\.gitattributes$|index\.html$|icon\.svg$|manifest\.webmanifest$|sw\.js$|package(-lock)?\.json$|README\.md$|LICENSE$|INSTALL\.md$|NOTICE\.md$|LICENSES\/CC-BY-4\.0\.txt$)/;
 for (const file of files)
   if (!allowed.test(file)) throw new Error(`Unreviewed public path: ${file}`);
 mkdirSync("artifacts", { recursive: true });
@@ -32,6 +33,7 @@ execFileSync("git", [
   archive,
   "HEAD",
 ]);
+execFileSync("python3",["scripts/audit-packages.py","--archive",archive,"--kind","source","--output","artifacts/source-package-audit.json"],{stdio:"pipe"});
 const entries = execFileSync("unzip", ["-Z1", archive], { encoding: "utf8" })
   .split("\n")
   .filter(Boolean);

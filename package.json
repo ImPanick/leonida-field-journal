@@ -1,6 +1,6 @@
 {
   "name": "leonida-field-journal",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "description": "Gameplay field studies through an experimental ViceHook adapter and an offline journal.",
@@ -17,7 +17,10 @@
     "test:game": "python3 scripts/test-game.py",
     "build:game": "python3 scripts/build-game.py",
     "test:game-browser": "node tests/game-browser.cjs",
-    "test:game-package": "python3 scripts/test-game-package.py"
+    "test:game-package": "python3 scripts/test-game-package.py",
+    "test:packages": "python3 tests/package_policy_test.py",
+    "audit:packages": "python3 scripts/audit-packages.py",
+    "package:evidence": "python3 scripts/package-evidence.py"
   },
   "engines": {
     "node": ">=20"

@@ -1,6 +1,6 @@
 # ViceHook field journal
 
-The original Lua adapter targets **ViceHook 0.16.0, Lua API 2**. It implements player-position reads, mod-owned map/minimap markers, journal menus, a relative grid, tracks and timed study attempts. It is experimental: automated execution uses a synthetic documented-API host. No GTA VI runtime or third-party-mod compatibility has been validated.
+The original Lua adapter targets **ViceHook 0.16.0, Lua API 2**. **Game operations are currently blocked:** the reviewed public SDK does not expose host authorization for offline story mode. Notebook preparation, manual real-time runs, profiles and file exchange remain available. The retained capture/probe implementation is tested only with an explicitly synthetic authorization provider. It implements player-position reads, mod-owned map/minimap markers, journal menus, a relative grid, tracks and timed study attempts. It is experimental: automated execution uses a synthetic documented-API host. No GTA VI runtime or third-party-mod compatibility has been validated.
 
 ## Install, update and remove
 
@@ -8,23 +8,24 @@ Use an authorized offline installation with ViceHook 0.16.0 and ViceMenu already
 
 Reload Lua mods, then open **ViceMenu → Lua mods → Leonida Field Journal**. No global hotkeys are registered. Use framework menu navigation or its per-action key assignments if you choose them. ViceLua without ViceMenu cannot enable the adapter's offline confirmation; there is no hidden or automatic confirmation.
 
-Before updating, export and copy your JSON files elsewhere, unload this mod, replace only its four shipped code/manifest files, then reload. The code ZIP contains no journal/configuration JSON. Preserve other folders. To uninstall, unload this mod and remove only its folder after backing up its JSON. The SDK owns marker teardown; the adapter also releases only the IDs it received.
+Before updating, export and copy your JSON files elsewhere, unload this mod, replace only its six shipped code/manifest files, then reload. The code ZIP contains no journal/configuration JSON. Preserve other folders. To uninstall, unload this mod and remove only its folder after backing up its JSON. The SDK owns marker teardown; the adapter also releases only the IDs it received.
 
 ## Controls
 
 | Menu action | Behavior |
 | --- | --- |
-| Confirm offline story session | Enables game reads for this load. This is the user's assertion, not automatic online-mode detection. |
+| Check host offline authorization | Requires fresh host proof. The reviewed SDK supplies none, so this refuses game access; user confirmation never unlocks it. |
 | Pause all game reads and markers | Stops reads/tracking, discards an unfinished attempt, removes the owned marker and saves completed evidence. |
-| Capture pin here | Reads the current player position and saves a named own pin. |
-| Start / stop track | Samples at most twice a second after at least 2 world units of movement. Stops at 2,000 points; maximum 8 tracks. |
-| Show journal HUD / grid | Changes only this mod's drawing. The original relative grid covers 1,000 × 1,000 world units, with 100-unit cells. |
+| Capture pin here (gated) | Retained implementation reads the current player position and saves a named own pin. |
+| Start / stop track (gated) | Retained implementation samples at most twice a second after at least 2 world units of movement. Stops at 2,000 points; maximum 8 tracks. |
+| Show journal HUD / grid (gated) | Retained implementation changes only this mod's drawing. The original relative grid covers 1,000 × 1,000 world units, with 100-unit cells. |
 | Route and discoveries | Capture a stop, append a visible pin, visit/advance, move back, or explicitly mark an own discovery. Visits never imply discovery. |
 | Retry owned route marker | Retries an unavailable marker binding next sample. Only the current visible stop gets a marker. |
 | Study setup | Set build, platform, configuration, title, conditions, trigger, expected result, checklist, repeat target and spoiler classification; or import `study.json`. Build/platform/trigger must be set before a run. |
-| QA runs | Start baseline/candidate with game or real clock, set checklist, start attempt, enter observation, record pass/fail/inconclusive, cancel, or compare latest runs. |
+| QA runs | Manual real-clock baseline/candidate attempts, checklist, observations, outcomes and comparisons work without game access. Game-clock attempts and event probes are gated. |
 | Layers | Import `overlay.json`; change local visibility and low/normal/high priority. Foreign records remain read-only and start hidden. |
 | Profiles and visibility | Choose/create a profile; preserve exploration fog or reveal the journal grid; explicitly show spoiler-classified notes. |
+| Journal status | Shows operation/safety feedback through the portable menu; blocked controls open this page without an unverified game HUD call. |
 | Save / retry | Retry a failed atomic scoped save. Unsaved in-memory records remain available until unload. |
 | Export portable journal | Write `export-session.json`, including hidden notes. |
 | Accept reviewed recovery | Explicitly accept recovered data, retaining rejected primary input as `journal-rejected.json` first. |
@@ -71,3 +72,14 @@ Manual recording during a probe is tagged **manual-override**; cancellations add
 **SDK event delivery monitor** shows temporary per-event counts and last bounded detail for this load after confirmation. It helps inspect whether a trigger reaches the selected stream before relying on a probe. The SDK bus permits other mods to emit events: delivery does not authenticate a game provider, and timeout means no matching delivery was observed in that window, not proof of underlying game state or native compatibility. Mission event availability is build-dependent. Confirm event behavior on your own authorized offline build before interpreting results.
 
 The browser retains frozen probe settings and decision/truncation evidence as bounded `extensions.fieldStudy` metadata, compares changed probe rules in its context ledger, and preserves settings through scene edits, templates, full notebook JSON and version-two study export. Use browser version 0.4+ to preserve these record extensions; older readers may discard fields they do not recognize. Keep original game exports. The game journal now uses schema two; schema-one files migrate in memory and their unmodified source is retained as `journal-pre-v2.json` before the first new save. An unrelated existing migration recovery file blocks saving rather than being replaced. Version-one study imports remain manual-only; schema two carries the typed probe. Unknown future versions still fail closed.
+
+
+## Host safety and distribution policy (0.5)
+
+`runtime_context.lua` is the sole production authorization provider. The 0.16 and 0.31 public Lua references reviewed expose a session number and story-flow information, but neither proves offline single-player authorization; no usable authorization API was documented. The provider returns unknown and does not call a guessed native or trust user data. There is no checkbox/config/event override. Game reads, game time, subscriptions, markers and drawing remain implemented but cannot run in the shipped adapter until a reviewed host capability exists.
+
+The pure `runtime_guard.lua` requires fresh affirmative offline-story authorization and a stable session epoch before each protected call. Online/unknown/transition, missing fields, changed session or reader failure revoke access and cancel unfinished captured work. It never auto-resumes on a mode change. Listener registry cleanup uses only owned IDs. Native marker cleanup is deferred while unverified and never reuses handles across session epochs; documented SDK ownership cleanup on reload/off is a dependency, not a live-tested guarantee.
+
+The authored test host interposes the project provider module for positive fixture execution; this is not a ViceHook API, shipped runtime provider or proof about a real game. A separate production-provider test executes real `main.lua`, verifies that even a forged old confirmation flag cannot unlock effects, and records a manual real-time run through the actual menu actions without game calls. Negative transition fixtures verify no further protected effects, including between coordinate/time/draw calls.
+
+Source/Lua/CI evidence packages contain the root MIT license, scoped `NOTICE.md` and `LICENSES/CC-BY-4.0.txt`. ViceHook and NativeDB lookup tables are not bundled. Read [release guardrails](RELEASE_POLICY.md) and [attribution](../NOTICE.md). Older downloadable CI packages lack these new notices and gates; they were retained as historical artifacts rather than deleted or retroactively declared compliant.

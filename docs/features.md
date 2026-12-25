@@ -46,3 +46,8 @@ The adapter's native bindings, SDK menu/HUD rendering and exact game-build/coexi
 ## Gameplay experimentation (0.4)
 
 Frozen expect/avoid event probes, wanted-level predicates, exact event/deadline timestamps, per-repeat checklist reset, explicit manual overrides, counted trace truncation and an ephemeral SDK delivery monitor extend field QA. The browser compares probe-rule differences and retains structured evidence/settings through templates and study exports. This uses documented event/time interfaces; fixture success does not establish a native event provider or game-state assertion.
+
+
+## Safety and attribution guardrails (0.5)
+
+The modular gameplay capture/probe/marker implementation remains in source, but production game operations are blocked because the reviewed SDK has no host offline-story authorization capability. Pure preparation, manual real-time notes, profiles, additive imports/exports and the offline browser remain usable. Tests distinguish synthetic positive providers from the fail-closed production entry. Root notices, a closed recursive archive policy and negative CI fixtures preserve licensing/provenance/distribution requirements without treating tests as live compatibility proof.

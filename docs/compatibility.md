@@ -1,6 +1,6 @@
 # Compatibility and verification boundaries
 
-The browser notebook runs independently, offline, with no game-process connection. The optional original [ViceHook adapter](game-adapter.md) implements player-position reads, an owned route marker, recorded tracks, a relative journal grid, QA menus and timing against the public **0.16.0 / API 2** contract. The exact SDK version is gated; missing bindings fail closed rather than fabricate data. The user must confirm an offline story session every load. The SDK has no documented automatic online-mode detector used here.
+The browser notebook runs independently, offline, with no game-process connection. The optional original [ViceHook adapter](game-adapter.md) implements player-position reads, an owned route marker, recorded tracks, a relative journal grid, QA menus and timing against the public **0.16.0 / API 2** contract. The exact SDK version is gated; missing bindings fail closed rather than fabricate data. Fresh host authorization is required before each game operation. Reviewed public 0.16/0.31 documentation exposes no suitable proof, so the production adapter blocks game operations; manual confirmation is insufficient. Portable preparation, own JSON, manual real-time notes and the browser notebook remain available.
 
 **No GTA VI native runtime or third-party-mod compatibility has been validated.** Tests execute the shipped Lua entry point with an invented documented-API host, then import its real JSON output through the shipped browser. They establish adapter logic and portable workflows, not actual game handlers, menu rendering, event delivery, SDK atomicity, unload behavior on crash, controller behavior or safety on any particular game build. This is experimental source, not a validated playable release. No game files or runner were accessed during development.
 
@@ -16,3 +16,6 @@ Zero production package dependencies or remote runtime resources. Playwright is 
 
 
 Event probes evaluate the delivered SDK stream only. They do not authenticate event origin or independently verify game state; foreign mods can emit bus events, and native event delivery may be unavailable on a given build. Timeout and automatic outcome labels retain that limitation in exported evidence. The latest public Lua game/HUD/events pages inspected also exposed no documented scoped reversible native fog override; the adapter remains on its reviewed 0.16 baseline. No guessed native ID or memory interface is substituted.
+
+
+The new production safety gate is fail-closed. Positive gameplay fixtures interpose a project-owned synthetic provider; they are not a documented SDK authorization API or live runtime evidence. Root NOTICE scopes external SDK/NativeDB attribution and ships in all new archives. Older CI artifacts missing these notices remain historical gaps; see the release policy.

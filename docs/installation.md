@@ -8,7 +8,7 @@ GitHub Actions artifacts are check evidence and packaged source/Lua files, not p
 
 ## Gameplay adapter
 
-For the experimental ViceHook 0.16.0 adapter, follow the folder layout, installed-framework prerequisites, controls and removal steps in [the adapter guide](game-adapter.md). The browser and adapter exchange user-selected files. Starting the browser does not install a mod; copying Lua files does not validate game bindings on a particular build.
+The production adapter now blocks gameplay operations pending documented host offline-story authorization; user confirmation is not proof. Manual real-time journal/preparation/file exchange and the browser notebook remain usable. For the experimental ViceHook 0.16.0 adapter, follow the folder layout, installed-framework prerequisites, controls and removal steps in [the adapter guide](game-adapter.md). The browser and adapter exchange user-selected files. Starting the browser does not install a mod; copying Lua files does not validate game bindings on a particular build.
 
 ## Start
 
@@ -53,3 +53,6 @@ Stop the server and delete the extracted source folder. User data remains in the
 - **Image absent:** the packet intentionally omitted local image bytes. Coordinates and revision remain. Merge a full backup containing that same revision to restore its image. Adding an image creates a new revision, not a replacement for existing pins.
 
 Downgrading an upgraded browser origin to v0.1 is unsupported. Keep the version-two app for that origin; use the retained legacy recovery copy and a separate browser profile/origin if you need to inspect the older release. The historical upgrade check starts at v0.1; it does not establish arbitrary downgrade or future-version migration support.
+
+
+New source and Lua ZIPs retain `LICENSE`, `NOTICE.md` and `LICENSES/CC-BY-4.0.txt`. The Lua package also places them inside its own mod folder; copy that folder from an empty staging directory without overwriting framework-root notices. For a direct source-folder install, copy the root legal files into the installed mod folder too. ViceHook remains a separately installed prerequisite. New CI artifact wrappers include these notices at root and inside their nested source/Lua packages. Earlier downloadable CI artifacts predate this notice policy; they are not rewritten or deleted automatically.

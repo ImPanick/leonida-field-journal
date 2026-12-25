@@ -1,21 +1,46 @@
 -- Original MIT adapter for the public ViceHook 0.16.0 Lua API (API 2).
--- All game reads and mod-owned markers are behind an explicit per-load offline gate.
+-- Every game operation requires fresh host authorization, not user confirmation.
 local core = require("journal_core")
+local context = require("runtime_context")
+local guards = require("runtime_guard")
 local M = {}
 local EVENTS=core.EVENTS
 local function utc() return os.date("!%Y-%m-%dT%H:%M:%SZ") end
 function M.start(vh)
   local a={state=nil,confirmed=false,dirty=false,recovery=false,status="Starting",markers={},eventIds={},subscribed={},eventMonitor={},running=nil,activeSession=nil,trackId=nil,closed=false,lastSample=-1000,position=nil,checks={},hud=true,map=true}
-  local page, runsPage, checksPage, routePage, layersPage, profilesPage, protocolPage, resultsPage, probePage, monitorPage, lastDisk, corruptDisk, legacyRaw
+  local page, runsPage, checksPage, routePage, layersPage, profilesPage, protocolPage, resultsPage, probePage, monitorPage, statusPage, lastDisk, corruptDisk, legacyRaw, runtime, startGameplayEvents
   local function has(name) return type(vh[name])=="function" end
   local function ownedId(value) return type(value)=="number" and value>=0 and value<=9007199254740991 and value%1==0 end
-  local function tell(message) a.status=message; if has("notify") then pcall(vh.notify,message) end end
+  local function tell(message)
+    a.status=message
+    if statusPage then statusPage:clear();statusPage:info(message) end
+    if runtime and runtime.check() and has("notify") then pcall(vh.notify,message) end
+  end
+  local function disconnectEvents()
+    for _,listener in ipairs(a.eventIds) do if has("off") then pcall(vh.off,listener) end end
+    a.eventIds={};a.subscribed={}
+  end
+  runtime=guards.new(function() return context.read(vh) end,function(reason)
+    a.confirmed=false;a.position=nil;a.running=nil;a.trackId=nil
+    disconnectEvents();a.status="Game operations paused: "..reason
+    -- Native marker cleanup is deferred while authorization is absent. The
+    -- documented SDK ownership cleanup applies on mod reload/off.
+  end)
   local function guard(fn)
-    return function(...) local ok,result=pcall(fn,...); if not ok then tell("Field Journal: "..tostring(result):sub(1,180)) end; return ok,result end
+    return function(...) local ok,result=pcall(fn,...); if not ok then tell("Field Journal: "..tostring(result):sub(1,180));if statusPage then statusPage:open() end end; return ok,result end
   end
   local function release()
-    for _,marker in ipairs(a.markers) do if has("marker_remove") then pcall(vh.marker_remove,marker) end end
-    a.markers={}; a.markerTarget=nil
+    if not runtime.check() then return false end
+    if a.markerSession and a.markerSession~=runtime.sessionId then
+      a.markers={};a.markerTarget=nil;a.markerSession=nil;return false
+    end
+    local pending={}
+    for _,marker in ipairs(a.markers) do
+      if runtime.check() and has("marker_remove") then pcall(vh.marker_remove,marker) else pending[#pending+1]=marker end
+    end
+    a.markers=pending;a.markerTarget=nil
+    if #pending==0 then a.markerSession=nil end
+    return #pending==0
   end
   function a.save()
     if a.recovery then tell("Recovery pending: export and review before accepting the recovered journal"); return false end
@@ -57,17 +82,31 @@ function M.start(vh)
     end
     a.state=core.blank("g"..os.time().."-"..math.random(100000,999999))
   end
-  function a.requireOffline() assert(a.confirmed and not a.closed,"Confirm an offline story session in Field Journal first") end
+  function a.requireOffline()
+    assert(a.confirmed and not a.closed,"Game operations require verified host offline-story authorization")
+    runtime.require()
+  end
+  function a.authorizeRuntime()
+    assert(not a.closed,"Journal is unloaded")
+    local ok,why=runtime.arm();assert(ok,why)
+    a.confirmed=true;release()
+    if startGameplayEvents then startGameplayEvents() end
+    a.requireOffline();tell("Host offline-story authorization validated for this session")
+  end
   function a.playerPosition()
     a.requireOffline(); assert(has("native"),"Player native binding unavailable")
     local ok,ped=pcall(vh.native,"PLAYER::PLAYER_PED_ID"); assert(ok and type(ped)=="number" and ped~=0,"Player unavailable")
+    a.requireOffline()
     local read,pos=pcall(vh.native,"ENTITY::GET_ENTITY_COORDS",ped,true); assert(read,"Player coordinates unavailable")
+    a.requireOffline()
     return core.position(pos)
   end
   local function clock(kind)
+    if kind=="game" then a.requireOffline() end
     local fn=kind=="game" and vh.game_time or vh.ticks
     assert(type(fn)=="function","Selected clock unavailable")
     local value=fn(); assert(type(value)=="number" and value==value and value>=0 and value<1e15,"Clock unavailable")
+    if kind=="game" then a.requireOffline() end
     return value
   end
   function a.capture(label,addToRoute)
@@ -76,7 +115,7 @@ function M.start(vh)
     tell(addToRoute and "Position captured and appended to route" or "Position captured")
   end
   function a.newRun(kind,clockKind)
-    a.requireOffline(); assert(not a.running,"Finish or cancel the current attempt first")
+    assert(not a.closed and not a.running,"Finish or cancel the current attempt first")
     assert(a.state.context.build~="Set exact game build" and a.state.context.platform~="Set platform","Set exact build and platform in Study setup before recording runs")
     assert(a.state.protocol.trigger~="Describe a repeatable trigger","Set a repeatable trigger in Study setup first")
     clockKind=clockKind or "game"; clock(clockKind)
@@ -89,7 +128,7 @@ function M.start(vh)
     error("Start a baseline or candidate run first",0)
   end
   function a.beginAttempt()
-    a.requireOffline(); assert(not a.running,"An attempt is already running")
+    assert(not a.closed and not a.running,"An attempt is already running")
     local s=session(); assert(#s.trials<core.LIMITS.trials,"Trial limit reached")
     local checks={}; for i in ipairs(s.protocol.checklist) do checks[i]=a.checks[i] or false end
     a.running={start=clock(s.clock),clock=s.clock,events={},eventsDropped=0,checks=checks,note="",position=nil}
@@ -97,6 +136,7 @@ function M.start(vh)
     tell("Attempt started ("..s.clock.." clock)")
   end
   function a.armProbe()
+    a.requireOffline()
     local s=session(); local probe=core.probe(s.protocol.probe)
     assert(probe.enabled,"Enable an event probe in Study setup, then start a new frozen run")
     assert(a.subscribed[probe.event],"Selected SDK event subscription unavailable")
@@ -105,7 +145,8 @@ function M.start(vh)
     tell("Armed SDK event probe: "..probe.mode.." "..probe.event.." within "..probe.windowMs/1000 .." s")
   end
   function a.finishAttempt(outcome,note,terminal)
-    a.requireOffline(); assert(a.running,"No running attempt")
+    assert(not a.closed and a.running,"No running attempt")
+    if a.running.clock=="game" or a.running.probe then a.requireOffline() end
     local r=a.running; local elapsed=(terminal and terminal.at or clock(r.clock))-r.start
     assert(elapsed>=0 and elapsed<=86400000,"Clock reset or attempt exceeds 24 hours; cancel and retry")
     change(function(n)
@@ -173,7 +214,7 @@ function M.start(vh)
   local function refreshRoutes()
     routePage:clear()
     action(routePage,"Capture stop here",function() ask("Route stop","Stop",function(v) a.capture(v,true) end) end)
-    action(routePage,"Visit target and advance",function() a.requireOffline(); change(core.visit); release(); tell("Route visit recorded; discovery unchanged") end)
+    action(routePage,"Visit target and advance",function() change(core.visit); release(); tell("Manual route visit recorded; discovery unchanged") end)
     action(routePage,"Previous stop",function() change(function(n) n.route.cursor=math.max(1,n.route.cursor-1) end); release() end)
     for _,p in ipairs(a.state.pins) do if core.visible(a.state,p) then
       action(routePage,"Route + "..p.label,function() change(function(n) core.addStop(n,p.id) end) end)
@@ -229,9 +270,11 @@ function M.start(vh)
     action(monitorPage,"Refresh delivery monitor",a.refreshMonitor)
   end
   local function menu()
-    page=vh.page("Field Journal"); runsPage=vh.page("Repeatable QA"); checksPage=vh.page("Attempt checklist"); routePage=vh.page("Journal route"); layersPage=vh.page("Overlay layers"); profilesPage=vh.page("Visibility profiles"); protocolPage=vh.page("Study protocol"); resultsPage=vh.page("Latest run comparison"); probePage=vh.page("Event probe settings"); monitorPage=vh.page("SDK delivery monitor")
-    action(page,"Confirm offline story session",function() a.confirmed=true; tell("Offline session confirmed for this load") end)
-    action(page,"Pause all game reads and markers",function() a.confirmed=false; a.position=nil; a.running=nil; a.trackId=nil; release(); a.save(); tell("Paused; unfinished attempt discarded") end)
+    page=vh.page("Field Journal"); runsPage=vh.page("Repeatable QA"); checksPage=vh.page("Attempt checklist"); routePage=vh.page("Journal route"); layersPage=vh.page("Overlay layers"); profilesPage=vh.page("Visibility profiles"); protocolPage=vh.page("Study protocol"); resultsPage=vh.page("Latest run comparison"); probePage=vh.page("Event probe settings"); monitorPage=vh.page("SDK delivery monitor");statusPage=vh.page("Journal status")
+    page:info("Portable journal is available. Game operations require host proof; reviewed SDK versions expose no offline-story authorization capability.")
+    action(page,"Check host offline authorization",a.authorizeRuntime)
+    action(page,"Journal status",function() tell(a.status);statusPage:open() end)
+    action(page,"Pause all game reads and markers",function() release(); runtime.revoke("Paused by user"); a.save(); tell("Paused; unfinished attempt discarded") end)
     action(page,"Capture pin here",function() ask("Pin label","Field pin",function(v) a.capture(v,false) end) end)
     action(page,"Start / stop track",a.toggleTrack)
     page:toggle("Show journal HUD",a.hud,function(on) a.hud=on end)
@@ -278,9 +321,11 @@ function M.start(vh)
     local targetId=p and p.id or nil
     if targetId==a.markerTarget then return end
     release(); if not p then return end
+    a.requireOffline();local markerSession=runtime.sessionId
     local ok,marker=pcall(vh.marker_add,core.copy(p.position),"waypoint")
-    if ok and ownedId(marker) then a.markers={marker}; a.markerTarget=p.id
+    if ok and ownedId(marker) then a.markers={marker};a.markerSession=markerSession;a.markerTarget=p.id
     else a.markerUnavailable=true; tell("Route marker binding unavailable; journal direction remains usable. Use Retry owned route marker after resolving bindings.") end
+    runtime.check()
   end
   local function sample(tick)
     local ok,pos=pcall(a.playerPosition); if not ok then a.position=nil; release(); return end
@@ -305,8 +350,12 @@ function M.start(vh)
     if a.dirty and not a.recovery and tick-(a.lastSave or 0)>=5000 then a.lastSave=tick; a.save() end
   end
   local function draw()
+    a.requireOffline()
     if not a.hud or type(vh.draw)~="table" or type(vh.draw.text)~="function" then return end
-    local d=vh.draw; local pos=a.position
+    local raw=vh.draw;local d={};local pos=a.position
+    for _,name in ipairs({"text","rect","line"}) do
+      if type(raw[name])=="function" then d[name]=function(...) a.requireOffline();return raw[name](...) end end
+    end
     d.text("FIELD JOURNAL"..(a.dirty and " * unsaved" or ""),0.03,0.75,0.32,0xEEDAB8FF)
     if a.running then d.text((a.running.probe and "SDK probe: "..a.running.probe.mode.." "..a.running.probe.event or "Attempt running").." - "..a.running.clock.." clock",0.03,0.78,0.28,0xFFFFFFFF) end
     local target=core.target(a.state)
@@ -336,21 +385,26 @@ function M.start(vh)
   function a.shutdown()
     if a.closed then return end
     a.closed=true; a.confirmed=false; a.running=nil; a.trackId=nil; release()
-    for _,listener in ipairs(a.eventIds) do if has("off") then pcall(vh.off,listener) end end; a.eventIds={}
+    disconnectEvents();runtime.revoke("Journal unloaded")
     if a.dirty and not a.recovery then a.save() end
   end
   local ok,why=pcall(function()
     assert(vh.api==2 and has("version") and vh.version()=="0.16.0","This adapter targets ViceHook 0.16.0 / API 2; no game access on other versions")
     assert(type(vh.json)=="table" and type(vh.json.encode)=="function" and type(vh.json.decode)=="function" and has("read_file") and has("write_file"),"Scoped JSON storage unavailable")
     load(); if has("page") then menu() else tell("ViceMenu pages unavailable; no controls registered and no game access enabled") end
-    if has("on") then for _,name in ipairs(EVENTS) do
+    startGameplayEvents=function()
+      disconnectEvents()
+      if has("on") then for _,name in ipairs(EVENTS) do
+      a.requireOffline()
       local success,listener=pcall(vh.on,name,function(event,value)
         if not a.confirmed or a.closed or event~=name then return end
+        if not runtime.check() then return end
         local validLevel=type(value)=="table" and type(value.level)=="number" and value.level%1==0 and value.level>=0 and value.level<=10
         local detail=name=="wanted_changed" and (validLevel and "level="..tostring(value.level) or "invalid level payload") or "event delivered"
         local monitor=a.eventMonitor[name] or {count=0}; monitor.count=math.min(1000000000,monitor.count+1); monitor.detail=detail; a.eventMonitor[name]=monitor
         if not a.running or a.running.pending then return end
         local valid,elapsed=pcall(function() return clock(a.running.clock)-a.running.start end)
+        if not runtime.check() then return end
         if valid and elapsed>=0 and elapsed<=86400000 then
           local r=a.running
           if r.probe and elapsed>r.probe.windowMs then return end
@@ -361,9 +415,12 @@ function M.start(vh)
         end
       end)
       if success and ownedId(listener) then a.eventIds[#a.eventIds+1]=listener; a.subscribed[name]=true end
+      if not runtime.check() then disconnectEvents();return end
     end end
+    end
     if has("on_frame") then vh.on_frame(function()
       if a.closed or not a.confirmed then return end
+      if not runtime.check() then return end
       local probed,probeError=pcall(function()
         local r=a.running
         if r and r.probe then
@@ -375,10 +432,11 @@ function M.start(vh)
       if not probed then a.confirmed=false; release(); tell("Probe paused: "..tostring(probeError):sub(1,120)) end
       local sampled,err=pcall(function() local tick=clock("real"); if tick-a.lastSample>=500 or tick<a.lastSample then a.lastSample=tick; sample(tick) end end)
       if not sampled then a.confirmed=false; a.position=nil; release(); tell("Sampling paused: "..tostring(err):sub(1,120)) end
-      local drawn=pcall(draw); if not drawn then a.hud=false; tell("Journal HUD unavailable; menu and data remain available") end
+      if not a.confirmed or not runtime.check() then return end
+      local drawn=pcall(draw); if not drawn and runtime.check() then a.hud=false; tell("Journal HUD unavailable; menu and data remain available") end
     end) end
     if has("on_unload") then vh.on_unload(a.shutdown) end
-    if not a.recovery then tell("Field Journal loaded; confirm an offline story session to enable game reads") end
+    if not a.recovery then tell("Portable journal loaded; game operations blocked until host authorization is available") end
   end)
   if not ok then a.confirmed=false; a.blocked=tostring(why); release(); tell("Field Journal disabled: "..a.blocked:sub(1,180)) end
   return a
